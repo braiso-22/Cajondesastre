@@ -17,3 +17,7 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
+
+# Claude Code: worktrees locales (settings.json sí se versiona)
+.claude/worktrees/
+.claude/settings.local.json
