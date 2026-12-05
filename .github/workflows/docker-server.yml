@@ -27,7 +27,8 @@ concurrency:
 
 env:
   # Variable del repo (Settings → Secrets and variables → Actions → Variables)
-  IMAGE: docker.io/${{ vars.DOCKERHUB_USERNAME }}/cajondesastre-server
+  # Si la variable no existe (p. ej. en PRs) se usa "local" para que el build no falle
+  IMAGE: docker.io/${{ vars.DOCKERHUB_USERNAME || 'local' }}/cajondesastre-server
 
 jobs:
   build-and-push:
