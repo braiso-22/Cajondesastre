@@ -23,12 +23,15 @@ on:
 
 concurrency:
   group: docker-server-${{ github.ref }}
-  cancel-in-progress: true
+  # En main no se cancela un run a medias para no cortar un despliegue
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Variable del repo (Settings → Secrets and variables → Actions → Variables)
   # Si la variable no existe (p. ej. en PRs) se usa "local" para que el build no falle
   IMAGE: docker.io/${{ vars.DOCKERHUB_USERNAME || 'local' }}/cajondesastre-server
+  CONTAINERAPP_NAME: cajondesastre
+  CONTAINERAPP_RG: pruebas
 
 jobs:
   build-and-push:
@@ -67,3 +70,44 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deploy:
+    name: Desplegar en Azure Container Apps
+    needs: build-and-push
+    # Solo desde main y cuando la identidad de Azure está configurada (variables AZURE_*)
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # OIDC: login en Azure sin contraseñas
+      contents: read
+    steps:
+      - name: Login en Azure (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Actualizar la imagen de la Container App
+        run: |
+          # Tag inmutable del commit (el mismo que genera metadata-action: sha-<7 chars>)
+          TAG="sha-${GITHUB_SHA::7}"
+          az containerapp update \
+            --name "$CONTAINERAPP_NAME" \
+            --resource-group "$CONTAINERAPP_RG" \
+            --image "$IMAGE:$TAG" \
+            --output none
+          echo "Desplegada $IMAGE:$TAG" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke test
+        run: |
+          FQDN=$(az containerapp show -n "$CONTAINERAPP_NAME" -g "$CONTAINERAPP_RG" \
+            --query properties.configuration.ingress.fqdn -o tsv)
+          # Margen para el arranque en frío (escala desde 0 réplicas)
+          for i in $(seq 1 12); do
+            if curl -fsS -m 30 "https://$FQDN/"; then
+              echo; echo "OK: https://$FQDN/" >> "$GITHUB_STEP_SUMMARY"; exit 0
+            fi
+            sleep 10
+          done
+          echo "La app no responde en https://$FQDN/"; exit 1
