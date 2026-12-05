@@ -1,0 +1,12 @@
+**/build/
+.gradle
+.kotlin
+.idea
+**/*.iml
+node_modules
+**/node_modules
+kotlin-js-store
+local.properties
+.git
+.claude
+.DS_Store
