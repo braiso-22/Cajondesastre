@@ -35,5 +35,13 @@ class LandingRoutesTest {
         // La intro con el vídeo precintado va antes de la cabecera
         assertTrue(body.indexOf("id=\"intro\"") in 0 until body.indexOf("id=\"page-header\""))
         assertTrue(body.contains("<video"))
+        // El CSS y el JS se enlazan como estáticos y se sirven
+        for (asset in listOf("m90/m90.css", "m90/m90-intro.css", "m90/m90.js", "m90/m90-intro.js")) {
+            val url = Regex("/static/" + Regex.escape(asset) + "\\?v=[0-9a-f]+").find(body)?.value
+            assertNotNull(url, "Falta el enlace a $asset")
+            val res = client.get(url)
+            assertEquals(HttpStatusCode.OK, res.status, asset)
+            assertTrue(res.bodyAsText().isNotBlank(), asset)
+        }
     }
 }
