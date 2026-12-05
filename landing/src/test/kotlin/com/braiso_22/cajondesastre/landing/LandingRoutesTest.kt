@@ -20,4 +20,20 @@ class LandingRoutesTest {
         assertTrue(body.contains("<!DOCTYPE html>", ignoreCase = true))
         assertTrue(body.contains("Cajón de sastre"))
     }
+
+    @Test
+    fun m90ServesMetronoventaReplica() = testApplication {
+        routing { landingRoutes() }
+
+        val response = client.get("/m90")
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertTrue(response.contentType()!!.match(ContentType.Text.Html))
+        val body = response.bodyAsText()
+        assertTrue(body.contains("Somos poetas. Somos soldados."))
+        assertTrue(body.contains("Cine publicitario"))
+        assertTrue(body.contains("ola@metronoventa.com"))
+        // La intro con el vídeo precintado va antes de la cabecera
+        assertTrue(body.indexOf("id=\"intro\"") in 0 until body.indexOf("id=\"page-header\""))
+        assertTrue(body.contains("<video"))
+    }
 }
