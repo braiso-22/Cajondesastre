@@ -11,6 +11,7 @@ application {
 
 dependencies {
     api(project(":core"))
+    implementation(project(":landing"))
     implementation(libs.logback)
     implementation(libs.ktor.serverCore)
     implementation(libs.ktor.serverNetty)

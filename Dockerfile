@@ -11,6 +11,7 @@ RUN chmod +x gradlew && ./gradlew --version --no-daemon
 
 # Código fuente de los módulos (app/sharedLogic hace falta porque está en settings.gradle.kts)
 COPY core ./core
+COPY landing ./landing
 COPY server ./server
 COPY app ./app
 

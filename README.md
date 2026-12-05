@@ -11,7 +11,10 @@ This is a Kotlin Multiplatform project targeting Web, Server.
   The most important subfolder is [commonMain](./core/src/commonMain/kotlin). If preferred, you
   can add code to the platform-specific folders here too.
 
-* [/server](./server/src/main/kotlin) is for the Ktor server application.
+* [/server](./server/src/main/kotlin) is for the Ktor server application. Routes are split by prefix:
+  web pages are served from `/` and every API endpoint lives under `/api` (see `api/ApiRoutes.kt`).
+
+* [/landing](./landing/src/main/kotlin) serves the landing page at `/`, rendered on the server with kotlinx-html.
 
 ### Running the apps
 

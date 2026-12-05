@@ -29,4 +29,5 @@ dependencyResolutionManagement {
 
 include(":app:sharedLogic")
 include(":core")
+include(":landing")
 include(":server")
