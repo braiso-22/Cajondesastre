@@ -40,14 +40,14 @@ internal val m90IntroStyles = """
     .tape { position: absolute; z-index: 10; transform-style: preserve-3d; transition: opacity .35s; }
     .tape.fall { opacity: 0; pointer-events: none; }
     .tape-rot { position: absolute; transform-style: preserve-3d; }
-    .tape-shadow { position: absolute; inset: 5px 0 -5px; background: rgba(0,0,0,.45); filter: blur(4px); transition: opacity .6s; }
+    .tape-shadow { position: absolute; inset: 10px 0 -10px; background: rgba(0,0,0,.45); filter: blur(8px); transition: opacity .6s; }
     .tape.peel .tape-shadow { opacity: 0; transition-delay: .4s; }
     .tape-seg { position: absolute; top: 0; height: 100%; transform-style: preserve-3d; transform-origin: 0 50%; transition: transform .55s cubic-bezier(.3,.7,.35,1); }
     .tape-seg .tape-seg { left: 100%; }
     .tape.peel .tape-seg { transform: rotateY(var(--a)); }
     .tape-face {
         position: absolute; inset: 0 -1px 0 0; overflow: hidden;
-        background: linear-gradient(var(--green) 0 4px, transparent 4px calc(100% - 4px), var(--green) 0), var(--red);
+        background: linear-gradient(var(--green) 0 8px, transparent 8px calc(100% - 8px), var(--green) 0), var(--red);
     }
     .tape-face span {
         position: absolute; top: 0; bottom: 0; left: var(--o); width: var(--L); display: flex; align-items: center;
@@ -92,7 +92,7 @@ internal val m90IntroScript = """
         function build() {
             layer.innerHTML = '';
             var W = intro.clientWidth, H = intro.clientHeight;
-            var h = Math.max(70, Math.min(120, W * .085));
+            var h = Math.max(140, Math.min(240, W * .17));
             var L = Math.hypot(W, H) * 1.2, w = L / N;
             var reps = Math.ceil(L / (h * 6)) + 2, label = '';
             for (var r = 0; r < reps; r++) label += text;
