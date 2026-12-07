@@ -85,8 +85,9 @@ No hay clases `Hero` ni `Monster`. Todos son `Crawler`, y lo que los distingue s
   - "¿Quién está en (4,4)?" es un acceso directo, lo que facilita choques, `Adjacent(direction)` y bloqueos.
 - **El `Crawler` no sabe dónde está**: solo describe qué es (id, facción, vida...). El "dónde" es cosa del floor,
   y se le pregunta a él (`floor.positionOf(id)`, que devuelve `null` si ya no está).
-- **Moverse es un paso a la casilla vecina.** `Walk(direction)` decide `Moved(id, from, to)` si la casilla existe,
-  es transitable y está libre; si no, decide `Blocked(id, direction)`. Aplicar `Moved` es lo único que cambia
+- **Moverse es un paso a la casilla vecina.** `Walk(direction)` decide `Moved(id, from, to)` si
+  `floor.canEnter(to)` (la casilla existe, es transitable y está libre); si no, decide `Blocked(id, direction)`.
+  `canEnter` es una consulta del floor para que la misma regla la usen la IA, los empujones o las invocaciones. Aplicar `Moved` es lo único que cambia
   una posición, así que nunca puede quedar desincronizada.
 
 Alternativas descartadas:
@@ -141,6 +142,8 @@ Hay dos tipos de reglas, y solo uno va en los `init`:
   - Dos crawlers no comparten casilla (garantizado por el mapa, decisión 6).
   - Cada crawler está en una casilla transitable del floor.
   - Los ids de los crawlers son únicos.
+  - **No** es una invariante que los crawlers tengan vida: un crawler a 0 es válido a propósito (decisión 10).
+    No añadir `require(health > 0)` al `init`.
 - **Parámetros de diseño**: números que se ajustarán al probar el juego (número de rooms, rejilla 3×3,
   tamaño de room, tamaño del floor). **No se validan en el dominio**: viven en un dato de configuración
   (provisionalmente `FloorLayout`), que consume el generador del nivel, no el `Floor`.
@@ -159,6 +162,13 @@ ocurre dentro de un lote, y `Game` solo expone estados entre lotes. A cambio, la
 Alternativa descartada:
 
 - **Que `Hit` quite al crawler al llegar a 0, sin `Died`**: más compacto, pero la muerte queda implícita.
+
+> ⚠️ **Puede cambiar: cadáveres en el mapa.** Se quiere poder dejar los cadáveres unos turnos para inspeccionarlos.
+> Si se hace, "morir es salir del mapa" deja de ser cierto y hay que decidir:
+> - si un cadáver es un `Crawler` a 0 de vida o una cosa distinta sobre la casilla (otro mapa del floor);
+> - si bloquea el paso (`canEnter`) y si puede ser objetivo de efectos;
+> - qué significa entonces `isAlive` (hoy "está en el mapa"; pasaría a depender de la vida);
+> - quién lo retira tras X turnos (un evento como `CorpseDecayed`, decidido al avanzar los turnos).
 "Vivo" equivale a "está en `crawlers`" (`floor.isAlive(id)`), así que no hay crawlers muertos ocupando casillas.
 Un efecto sobre una casilla donde no hay nadie no decide nada (lista vacía).
 
@@ -326,6 +336,29 @@ Se llama `Amount` y no `Number` para no tapar `kotlin.Number`. Los valores que d
 o del azar se añadirán como nuevas implementaciones. Si alguno necesita la casilla objetivo, `evaluate` recibirá
 también la posición. El resultado ya calculado siempre queda en el evento (decisión 11).
 
+### 24. El floor solo cambia a través del dominio
+
+- `replace`, `remove` y `record` son `internal`: los usan los efectos (y, tras la migración, los eventos al aplicarse),
+  pero desde fuera del módulo no se puede cambiar el mundo sin pasar por una acción.
+- `Floor` sigue siendo `data class` por la igualdad estructural, útil en los tests, pero su constructor es
+  `internal` con `@ConsistentCopyVisibility`, así que `copy` también es `internal`. Desde fuera se crea con
+  `Floor(tiles, crawlers)`, que es una fábrica (`companion operator fun invoke`) con la misma sintaxis.
+- Las invariantes del `init` se ejecutan siempre, también en cada `copy` interno.
+
+Alternativa descartada:
+
+- **`class` normal con `equals` y `hashCode` a mano**: más código para cerrar lo mismo.
+
+### 25. Sin índice por id, por ahora
+
+`positionOf(id)` y `crawler(id)` recorren los crawlers (O(n)). Con pocos crawlers no importa. Si llega a notarse,
+se añade un índice `id → posición` **derivado** al construir el floor: al ser inmutable, no puede desincronizarse.
+
+### 26. El terreno también puede cambiar, con eventos
+
+`tiles` no es estático para siempre. Abrir una puerta o romper una pared será un evento (`DoorOpened`, `WallBroken`)
+cuyo `applyTo` sustituye la casilla, igual que cualquier otro cambio de estado.
+
 ## Diagrama objetivo
 
 ```mermaid
@@ -367,6 +400,9 @@ classDiagram
         +positionOf(id: EntityId) Position?
         +crawler(id: EntityId) Crawler?
         +isAlive(id: EntityId) Boolean
+        +canEnter(position: Position) Boolean
+        ~replace(crawler: Crawler) Floor
+        ~remove(id: EntityId) Floor
     }
     class Tile {
         <<enumeration>>
@@ -509,7 +545,7 @@ classDiagram
 - `Chain` acumula los eventos de cada paso, evolucionando el estado entre pasos.
 - `Floor.move(id, direction)` → la lógica de decisión pasa a `Walk`; `Moved.applyTo` reubica al crawler.
 - `Floor.history` y `Floor.record` desaparecen: la historia sale del log.
-- `Floor.replace` y `Floor.remove` quedan como primitivas que usan los eventos al aplicarse.
+- `Floor.replace` y `Floor.remove` (ya `internal`) quedan como primitivas que usan los eventos al aplicarse.
 - Crear `Game` con el log, `play`, `rewind(toVersion)` y la proyección del árbol.
 
 ## Pendiente de decidir
