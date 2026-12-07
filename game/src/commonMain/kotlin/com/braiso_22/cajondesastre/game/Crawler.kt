@@ -23,6 +23,7 @@ data class Crawler(
     val faction: Faction,
     val health: Health,
 ) {
+    val isDead = health.isDepleted
     fun damaged(amount: Int): Crawler = copy(health = health - amount)
 
     fun isHostileTo(other: Crawler): Boolean = faction != other.faction

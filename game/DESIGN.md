@@ -39,8 +39,8 @@ Sustituye al planteamiento anterior de `Floor.history` + `floor.record(event)`.
 en qué mundo estamos (`floor`) y quién actúa ahora (`actor`).
 
 El objetivo **no** forma parte del turno: lo calcula un `Target` contra el turno
-(`Self`, `Adjacent(direction)`...). Devuelve una lista porque puede haber 0, 1 o muchos afectados;
-una lista vacía es el caso normal de "no hay nadie".
+(`Self`, `Adjacent(direction)`...). Devuelve **casillas** (`List<Position>`), no crawlers (decisión 17).
+Es una lista porque puede haber 0, 1 o muchas; una lista vacía es el caso normal de "no hay ninguna casilla válida".
 
 ```
 turn = Turn(floor, actor = #1)
@@ -48,13 +48,13 @@ turn = Turn(floor, actor = #1)
 Skill(Adjacent(North), Damage(5)).decide(turn)
   └─ Adjacent(North).resolve(turn)
        1. busca en turn.floor dónde está turn.actor (#1) → (4,5)
-       2. mira la casilla al norte, (4,4) → allí está el crawler #7
-       3. devuelve [#7]
-  └─ Damage(5).decide(turn, #7) → [Hit(#1, #7, 5)]        (y Died(#7) si se queda sin vida)
+       2. la casilla al norte, (4,4), existe en el floor
+       3. devuelve [(4,4)]
+  └─ Damage(5).decide(turn, at = (4,4)) → allí está #7 → [Hit(#1, #7, 5)]   (y Died(#7) si se queda sin vida)
 ```
 
-`Skill(target, effect)` es la acción genérica: decide el efecto para cada objetivo, en orden.
-`Walk(direction)` es la acción de moverse.
+`Skill(target, effect)` es la acción genérica: decide el efecto para cada casilla objetivo, en orden.
+`Walk(direction)` es la acción de moverse y `Chain(steps)` encadena varias acciones en el mismo turno (decisión 20).
 
 ### 4. Las entidades se referencian por `EntityId`
 
@@ -150,7 +150,7 @@ El tamaño del `Floor` se deduce de sus casillas.
 
 Cuando `Damage` agota la vida de un crawler, decide `Hit` seguido de `Died`. Aplicar `Died` lo quita del floor.
 "Vivo" equivale a "está en `crawlers`" (`floor.isAlive(id)`), así que no hay crawlers muertos ocupando casillas.
-Un efecto sobre un id que ya no está no decide nada (lista vacía).
+Un efecto sobre una casilla donde no hay nadie no decide nada (lista vacía).
 
 ### 11. Event sourcing con el patrón Decider; el dominio es puro
 
@@ -247,6 +247,48 @@ Hoy no hay aleatoriedad, pero cuando la haya:
 - El resultado de cada tirada queda en el evento (es un hecho completo, decisión 11), así que reproducir el log
   no necesita volver a tirar.
 
+### 16. `Action`, `Target` y `Effect` son `sealed interface`
+
+Todas sus implementaciones son `data class` u `object` conocidas: se pueden comparar (`equals`) y serializar,
+lo que necesita el comando que acompaña a cada lote del log (decisión 12).
+Se renuncia a pasar una lambda como objetivo o efecto, y a añadir implementaciones fuera del módulo.
+
+Alternativa descartada:
+
+- **`fun interface`**: abierta y cómoda en tests, pero una lambda no tiene igualdad ni se puede serializar.
+
+### 17. `Target` resuelve casillas; el `Effect` decide qué hacer con lo que hay en ellas
+
+`Target.resolve(turn): List<Position>` y `Effect.decide(turn, at: Position)`.
+
+- `Adjacent(direction)` devuelve la casilla vecina **esté ocupada o no**; solo da `[]` si cae fuera del floor.
+- Cada efecto mira la casilla: `Damage` busca un crawler y, si no hay, no hace nada.
+- Es el punto de extensión para efectos sobre el terreno o sobre lo que haya en la casilla (romper una pared,
+  poner una trampa, recoger un objeto) sin cambiar `Target` ni `Skill`.
+
+### 18. Fuego amigo por defecto
+
+Los objetivos no filtran por facción: `Adjacent` afecta a quien haya, aliado o enemigo.
+Si hace falta filtrar, se hará por composición (por ejemplo, un `Filtered(target, condition)` con `IsHostile`),
+no dentro de cada `Target`.
+
+### 19. Varios objetivos se ordenan de forma explícita
+
+Un `Target` que devuelva varias casillas define su orden explícitamente (por posición o por id),
+nunca el orden de iteración de un mapa. Así el resultado es determinista y razonable (decisión 15).
+Hoy ningún `Target` devuelve más de una casilla.
+
+### 20. Movimiento en rejilla de 4 direcciones; las diagonales se componen
+
+`Direction` solo tiene `North`, `South`, `East` y `West`.
+
+`Chain(steps)` es un composite de acciones: las ejecuta en orden en el mismo turno, cada una sobre el estado que
+deja la anterior, y se detiene si el actor muere a mitad. Una diagonal sería `Chain(Walk(North), Walk(East))`.
+
+Pendiente cuando se quieran diagonales: hoy, si el primer paso se bloquea, el segundo se intenta igualmente
+(acaba en un movimiento recto). Si una diagonal debe ser "todo o nada", será un decorador sobre `Chain`
+que descarta los eventos si alguno es `Blocked`.
+
 ## Diagrama objetivo
 
 ```mermaid
@@ -335,7 +377,7 @@ classDiagram
         +actor: EntityId
     }
     class Action {
-        <<interface>>
+        <<sealed>>
         +decide(turn: Turn) List~Event~
     }
     class Skill {
@@ -345,17 +387,20 @@ classDiagram
     class Walk {
         +direction: Direction
     }
+    class Chain {
+        +steps: List~Action~
+    }
     class Target {
-        <<interface>>
-        +resolve(turn: Turn) List~EntityId~
+        <<sealed>>
+        +resolve(turn: Turn) List~Position~
     }
     class Self
     class Adjacent {
         +direction: Direction
     }
     class Effect {
-        <<interface>>
-        +decide(turn: Turn, target: EntityId) List~Event~
+        <<sealed>>
+        +decide(turn: Turn, at: Position) List~Event~
     }
     class Damage {
         +amount: Int
@@ -383,6 +428,8 @@ classDiagram
     Turn --> Floor
     Action <|.. Skill
     Action <|.. Walk
+    Action <|.. Chain
+    Chain --> "*" Action
     Skill --> Target
     Skill --> Effect
     Target <|.. Self
@@ -400,7 +447,8 @@ classDiagram
 ## Migración pendiente (código actual → decisiones 11 a 15)
 
 - `Action.execute(turn): Floor` → `Action.decide(turn): List<Event>`.
-- `Effect.apply(turn, target): Floor` → `Effect.decide(turn, target): List<Event>`.
+- `Effect.apply(turn, at): Floor` → `Effect.decide(turn, at): List<Event>`.
+- `Chain` acumula los eventos de cada paso, evolucionando el estado entre pasos.
 - `Floor.move(id, direction)` → la lógica de decisión pasa a `Walk`; `Moved.applyTo` reubica al crawler.
 - `Floor.history` y `Floor.record` desaparecen: la historia sale del log.
 - `Floor.replace` y `Floor.remove` quedan como primitivas que usan los eventos al aplicarse.
