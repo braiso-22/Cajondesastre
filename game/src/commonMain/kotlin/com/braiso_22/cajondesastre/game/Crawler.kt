@@ -16,7 +16,16 @@ value class Health(val points: Int, val max: Int) {
 
     val isDepleted: Boolean get() = points == 0
 
-    operator fun minus(amount: Int): Health = Health((points - amount).coerceAtLeast(0), max)
+    operator fun minus(amount: Int): Health {
+        require(amount >= 0) { "Cannot subtract a negative amount: $amount" }
+        return Health((points - amount).coerceAtLeast(0), max)
+    }
+
+    /** Cura sin pasar del máximo. */
+    operator fun plus(amount: Int): Health {
+        require(amount >= 0) { "Cannot add a negative amount: $amount" }
+        return Health((points + amount).coerceAtMost(max), max)
+    }
 
     override fun toString(): String = "$points/$max"
 
@@ -25,11 +34,15 @@ value class Health(val points: Int, val max: Int) {
     }
 }
 
-/** Héroe o monstruo: solo datos. No sabe dónde está ni decide nada. */
+/**
+ * Héroe o monstruo: solo datos. No sabe dónde está ni decide nada.
+ * [actions] es su repertorio: lo que puede hacer (un cactus no anda, un gusano no ataca).
+ */
 data class Crawler(
     val id: EntityId,
     val faction: Faction,
     val health: Health,
+    val actions: List<Action> = emptyList(),
 ) {
     val isDead = health.isDepleted
     fun damaged(amount: Int): Crawler = copy(health = health - amount)

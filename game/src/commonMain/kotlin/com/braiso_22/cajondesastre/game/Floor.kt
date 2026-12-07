@@ -32,12 +32,8 @@ data class Floor internal constructor(
     fun tileAt(position: Position): Tile? = tiles[position]
 
     /** La casilla vecina, o null si cae fuera del floor. */
-    fun neighborOf(position: Position, direction: Direction): Position? {
-        val x = position.x + direction.dx
-        val y = position.y + direction.dy
-        if (x < 0 || y < 0) return null
-        return Position(x, y).takeIf(::contains)
-    }
+    fun neighborOf(position: Position, direction: Direction): Position? =
+        position.step(direction)?.takeIf(::contains)
 
     fun crawlerAt(position: Position): Crawler? = crawlers[position]
 

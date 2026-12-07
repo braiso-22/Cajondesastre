@@ -99,7 +99,7 @@ Alternativas descartadas:
 
 `Floor.tiles: Map<Position, Tile>` es todo el terreno. No hay clase `Room` en el dominio.
 
-- `Tile` es un enum (`Ground`, `Wall`, `Door`) con `isWalkable`. Las paredes son casillas no transitables.
+- `Tile` es un `sealed interface` con `isWalkable` (decisión 30). Las paredes son casillas no transitables.
 - Una posición que no está en `tiles` no existe en el floor. `floor.contains(position)` lo dice y
   `floor.neighborOf(position, direction)` devuelve `null` fuera.
 - Formas, tamaños e interiores con obstáculos son solo datos del mapa: no afectan al dominio.
@@ -359,6 +359,46 @@ se añade un índice `id → posición` **derivado** al construir el floor: al s
 `tiles` no es estático para siempre. Abrir una puerta o romper una pared será un evento (`DoorOpened`, `WallBroken`)
 cuyo `applyTo` sustituye la casilla, igual que cualquier otro cambio de estado.
 
+### 27. `Health` no acepta cantidades negativas
+
+`health - n` y `health + n` exigen `n >= 0`. `minus` no baja de 0 y `plus` (curar) no pasa del máximo.
+Así `Health` no depende de que quien la use valide antes.
+
+### 28. Hostilidad como datos componibles (diseño, sin implementar)
+
+Hoy `isHostileTo` es `faction != other.faction`, que vale con dos facciones. Con tres o más (neutrales,
+facciones rivales de monstruos...), "distinta facción = enemigo" deja de servir. Entonces la hostilidad será una
+relación **definida con datos y componible**, igual que `Amount` (decisión 23): un `sealed interface` de reglas
+(`DifferentFaction`, una tabla de parejas hostiles, `Not`, `Any`...) que evalúa si un crawler es hostil a otro.
+Con eso se puede montar el árbol de quién es enemigo de quién sin código nuevo por cada facción.
+Se implementa cuando aparezca la tercera facción.
+
+### 29. El crawler conoce su repertorio de acciones
+
+`Crawler.actions: List<Action>` es lo que ese crawler puede hacer. Sigue sin decidir nada (es un dato), pero la IA
+y la UI saben qué opciones tiene. Permite enemigos sin movimiento (un cactus viviente que solo ataca a lo que tiene
+al lado) o sin ataque (un gusano inofensivo que solo te sigue).
+
+Pendiente: que `Game` rechace una acción que no esté en el repertorio del actor.
+
+### 30. `Tile` es un `sealed interface`; la puerta puede estar cerrada con llave
+
+- `Tile.Ground` y `Tile.Wall` son `data object`.
+- `Tile.Door(locked)` es una `data class`: se cruza andando si `locked = false`; cerrada con llave, no es transitable.
+- Las casillas que necesiten datos propios (puertas con una llave concreta, trampas...) serán más data classes.
+- Abrir una puerta será un evento (decisión 26). Las llaves están por diseñar.
+
+Alternativa descartada:
+
+- **Seguir con un enum** (`DoorOpen`, `DoorLocked`...): explota en cuanto una casilla necesita datos.
+
+### 31. `Position.step(direction)`; la `y` crece hacia el sur
+
+- `position.step(direction): Position?` hace la aritmética del vecino y devuelve `null` si la coordenada saldría
+  negativa. `floor.neighborOf` solo añade "y existe en este floor". La cuenta vive en `Position` y la existencia en `Floor`.
+- **Sistema de coordenadas**: como en la pantalla, la `x` crece hacia el este y la `y` **hacia el sur**
+  (`North` es `dy = -1`). La UI no debe invertirlo.
+
 ## Diagrama objetivo
 
 ```mermaid
@@ -405,16 +445,19 @@ classDiagram
         ~remove(id: EntityId) Floor
     }
     class Tile {
-        <<enumeration>>
-        Ground
-        Wall
-        Door
+        <<sealed>>
         +isWalkable: Boolean
+    }
+    class Ground
+    class Wall
+    class Door {
+        +locked: Boolean
     }
     class Position {
         <<value object>>
         +x: Int
         +y: Int
+        +step(direction: Direction) Position?
     }
     class Direction {
         <<enumeration>>
@@ -431,6 +474,7 @@ classDiagram
         +id: EntityId
         +faction: Faction
         +health: Health
+        +actions: List~Action~
         +damaged(amount: Int) Crawler
         +isHostileTo(other: Crawler) Boolean
     }
@@ -513,6 +557,10 @@ classDiagram
     FloorLayout ..> Floor : configura la generación
     Crawler --> Faction
     Crawler --> Health
+    Crawler --> "*" Action : repertorio
+    Tile <|.. Ground
+    Tile <|.. Wall
+    Tile <|.. Door
     Turn --> Floor
     Action <|.. Skill
     Action <|.. Walk
@@ -550,6 +598,18 @@ classDiagram
 
 ## Pendiente de decidir
 
+- **Tipo de `EntityId`: `Int` o `kotlin.uuid.Uuid`.** `Uuid` es estable y multiplataforma en Kotlin 2.5.
+  - `Int` con un contador en el estado (por ejemplo, `nextId` que avanza con un evento `Spawned`): simple,
+    determinista y legible en tests y logs (`#7`). Único dentro de una partida.
+  - `Uuid`: único en cualquier partida, servidor o fusión de logs, sin contador. Para no romper el determinismo
+    no puede usar `Uuid.random()` dentro de `decide`: o se deriva de la semilla
+    (`Uuid.fromLongs(random.nextLong(), random.nextLong())`, comprobado que es repetible) o se genera fuera y
+    queda en el evento `Spawned`. Es menos legible en tests y obliga a fijar ids en ellos.
+  - Como `EntityId` es una value class, cambiar de uno a otro solo afecta a quien crea ids... hasta que haya
+    partidas guardadas: entonces el formato de los eventos ya depende de él.
+- **Origen del daño (`Hit.attacker`)**: da por hecho que siempre ataca un crawler. Las trampas, los venenos al final
+  del turno o el entorno no tienen atacante. Probablemente pase a ser una fuente (`source`: un crawler, una trampa,
+  un estado...). Decidirlo antes de serializar partidas, porque cambiar la forma de un evento obliga a versionarlo (decisión 12).
 - **Orden de los turnos** dentro de un `play`:
   - A. Ronda fija: jugador y luego cada monstruo vivo en orden.
   - B. Velocidad o energía.

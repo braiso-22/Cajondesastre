@@ -1,6 +1,9 @@
 package com.braiso_22.cajondesastre.game
 
-/** Lo que ocurre y no se deduce del estado queda en el historial del [Floor]. */
+/**
+ * Un hecho del mundo. Los eventos son la fuente de verdad: el estado se deriva de ellos (decisión 11).
+ * Hasta la migración, todavía se guardan en `Floor.history`.
+ */
 sealed interface Event {
     data class Moved(val id: EntityId, val from: Position, val to: Position) : Event
     data class Blocked(val id: EntityId, val direction: Direction) : Event
