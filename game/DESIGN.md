@@ -3,6 +3,10 @@
 Dungeon crawler cenital por turnos. Cada nivel es un `Floor`: una rejilla de casillas (`Tile`) con crawlers encima.
 Este documento solo trata el **dominio**: la UI queda fuera por ahora.
 
+> ⚠️ **Estado del código**: las decisiones 11 a 15 (event sourcing) están acordadas pero **sin implementar**.
+> El código actual todavía sigue el modelo anterior: los efectos y `Floor.move` devuelven un `Floor`
+> y el historial vive en `Floor.history`. Ver "Migración pendiente" al final.
+
 ## Principios
 
 Inspirados en *Rebuilding Pokémon with Object Oriented Programming* (Christopher Okhravi):
@@ -12,23 +16,22 @@ Inspirados en *Rebuilding Pokémon with Object Oriented Programming* (Christophe
 - **Variación por datos y composición, no por subclases**: no hay una clase por tipo de entidad ni por habilidad, sino instancias configuradas.
 - **Abstracciones que reducen complejidad**: ser pragmáticos y no añadir clases que hoy no aporten nada.
 - **Hacer imposibles los estados imposibles** cuando el sistema de tipos lo permita.
+- **Dominio puro**: sin I/O ni dependencias de infraestructura. Decide qué ocurre y sabe aplicarlo; no sabe guardar ni publicar.
 
 ## Decisiones acordadas
 
 ### 1. `Floor` es el contexto raíz
 
-`Floor` contiene el estado global: sus casillas, todos los crawlers y el historial.
+`Floor` es el estado del mundo: sus casillas y todos los crawlers.
 Por ahora no hay `Dungeon` por encima: con `Floor` es suficiente.
 
-### 2. El historial vive dentro del `Floor`
+### 2. Los hechos son `Event`, y son la fuente de verdad
 
-Las acciones y efectos devuelven un `Floor` nuevo (`execute(...): Floor`). Lo que ocurre y no se deduce del estado
-(un fallo, una inmunidad, cada golpe de un combo, una muerte, el resultado del azar) se registra como `Event`
-en el historial del propio `Floor`, por ejemplo con `floor.record(event): Floor`.
+Todo lo que ocurre se expresa como un `Event` del dominio: `Moved`, `Blocked`, `Hit`, `Died`...
+Lo que no se deduce del estado (un fallo, una inmunidad, cada golpe de un combo, el resultado del azar) también es un evento.
 
-Así la firma sigue siendo simple y no se pierde información para los tests ni para las reglas que dependen del pasado.
-
-Eventos actuales: `Moved`, `Blocked`, `Hit`, `Died`.
+Desde la decisión 11, los eventos **no son un registro al margen**: el `Floor` se deriva de ellos.
+Sustituye al planteamiento anterior de `Floor.history` + `floor.record(event)`.
 
 ### 3. `Turn(floor, actor)` es el contexto de una acción
 
@@ -42,22 +45,23 @@ una lista vacía es el caso normal de "no hay nadie".
 ```
 turn = Turn(floor, actor = #1)
 
-Skill(Adjacent(North), Damage(5)).execute(turn)
+Skill(Adjacent(North), Damage(5)).decide(turn)
   └─ Adjacent(North).resolve(turn)
        1. busca en turn.floor dónde está turn.actor (#1) → (4,5)
        2. mira la casilla al norte, (4,4) → allí está el crawler #7
        3. devuelve [#7]
-  └─ Damage(5).apply(turn, #7) → Floor nuevo con #7 a −5 de vida + evento Hit en el historial
+  └─ Damage(5).decide(turn, #7) → [Hit(#1, #7, 5)]        (y Died(#7) si se queda sin vida)
 ```
 
-`Skill(target, effect)` es la acción genérica: aplica el efecto a cada objetivo, en orden, encadenando el `Floor`.
+`Skill(target, effect)` es la acción genérica: decide el efecto para cada objetivo, en orden.
 `Walk(direction)` es la acción de moverse.
 
 ### 4. Las entidades se referencian por `EntityId`
 
 Con estado inmutable, una referencia a un objeto queda desactualizada en cuanto se crea un `Floor` nuevo.
 Por eso todo (turnos, objetivos, eventos) referencia a las entidades por `EntityId`, y cada pieza
-busca la entidad en el `Floor` que recibe.
+busca la entidad en el `Floor` que recibe. Un `EntityId` **nunca se reutiliza**: un evento antiguo debe seguir
+significando lo mismo.
 
 ### 5. Un único `Crawler`; héroe y monstruo son datos
 
@@ -66,7 +70,7 @@ No hay clases `Hero` ni `Monster`. Todos son `Crawler`, y lo que los distingue s
 - **`faction: Faction`** (enum, por pragmatismo, igual que `Element` en el vídeo) dice quién es hostil a quién
   (`crawler.isHostileTo(other)`).
 - **`health: Health`**: value object que nunca es negativo; a 0 está agotada.
-- **El `Floor` no sabe quién es el jugador.** Lo sabe la clase que gestiona la partida, que guarda su `EntityId` y la usa para:
+- **El `Floor` no sabe quién es el jugador.** Lo sabe `Game`, que guarda su `EntityId` y lo usa para:
   - decidir quién elige la acción de cada turno: el jugador si el actor es ese id, la IA en otro caso;
   - saber cuándo termina la partida: cuando ese crawler ya no está vivo.
 - **El `Crawler` no decide nada**: es un dato. Cómo elige su acción un monstruo se diseña aparte.
@@ -80,9 +84,9 @@ No hay clases `Hero` ni `Monster`. Todos son `Crawler`, y lo que los distingue s
   - "¿Quién está en (4,4)?" es un acceso directo, lo que facilita choques, `Adjacent(direction)` y bloqueos.
 - **El `Crawler` no sabe dónde está**: solo describe qué es (id, facción, vida...). El "dónde" es cosa del floor,
   y se le pregunta a él (`floor.positionOf(id)`, que devuelve `null` si ya no está).
-- **Moverse es una operación del `Floor`** (`floor.move(id, direction): Floor`), no del crawler. Así la posición
-  nunca puede quedar desincronizada. Es un paso a la casilla vecina; si no existe, no es transitable o está ocupada,
-  el crawler no se mueve y se registra `Blocked`.
+- **Moverse es un paso a la casilla vecina.** `Walk(direction)` decide `Moved(id, from, to)` si la casilla existe,
+  es transitable y está libre; si no, decide `Blocked(id, direction)`. Aplicar `Moved` es lo único que cambia
+  una posición, así que nunca puede quedar desincronizada.
 
 Alternativas descartadas:
 
@@ -144,19 +148,139 @@ El tamaño del `Floor` se deduce de sus casillas.
 
 ### 10. Morir es salir del mapa
 
-Cuando `Damage` agota la vida de un crawler, se quita del floor y se registra `Died`.
+Cuando `Damage` agota la vida de un crawler, decide `Hit` seguido de `Died`. Aplicar `Died` lo quita del floor.
 "Vivo" equivale a "está en `crawlers`" (`floor.isAlive(id)`), así que no hay crawlers muertos ocupando casillas.
-Un efecto sobre un id que ya no está no hace nada.
+Un efecto sobre un id que ya no está no decide nada (lista vacía).
 
-## Diagrama actual
+### 11. Event sourcing con el patrón Decider; el dominio es puro
+
+El dominio son tres piezas puras, sin I/O:
+
+- **Estado inicial**: el `Floor` de partida (lo crea el generador).
+- **Decidir**: `action.decide(turn): List<Event>`. Una acción no cambia el mundo: dice qué ha pasado.
+  Lo mismo para `Effect.decide(turn, target): List<Event>`. `Skill`, `Target` y la composición no cambian de forma.
+- **Evolucionar**: `floor.apply(event): Floor`. El estado se obtiene plegando los eventos: `events.fold(initial) { f, e -> f.apply(e) }`.
+
+**Cada evento sabe aplicarse** (`event.applyTo(floor): Floor`), y `floor.apply(event)` solo delega en él.
+Así no hay un `when` gigante sobre el tipo de evento y añadir un evento nuevo no toca nada existente (Open/Closed),
+en línea con la variación por composición del vídeo. `Blocked` y otros eventos puramente informativos se aplican
+sin cambiar nada.
+
+**Encadenar dentro de una acción**: cuando una acción produce varios eventos que dependen unos de otros
+(un `Skill` que golpea a varios, un combo), cada paso decide sobre el estado ya evolucionado con los eventos anteriores.
+Es el mismo `fold` que antes, pero acumulando eventos además de evolucionar el floor.
+
+**Qué no sabe el dominio**: dónde se guardan los eventos, cómo se publican a la UI, la persistencia ni la red.
+Eso es la capa de aplicación (`Game` y lo que haya por encima), que llama a `decide`, añade al log y evoluciona.
+
+**Los eventos son hechos completos**: `Hit(attacker, target, amount = 5)`, no "aplica la fórmula de daño".
+Aplicar un evento nunca vuelve a ejecutar reglas.
+
+Alternativa descartada:
+
+- **Efectos que devuelven un `Floor` y apuntan eventos al margen** (el modelo anterior): los eventos no eran la
+  fuente de verdad y no se podía reconstruir el estado a partir de ellos.
+
+### 12. El log de la partida guarda eventos, no comandos
+
+**Decisión: la fuente de verdad es un log de eventos.** Los comandos no se usan para reconstruir el estado.
+
+- **Comando** = intención ("#1 ataca al norte"). Reproducir comandos vuelve a ejecutar las reglas: si cambia el
+  balance (`Damage(5)` → `Damage(3)`), la misma partida puede acabar en derrota donde era victoria, o incluso
+  volverse inválida (un movimiento contra una pared nueva).
+- **Evento** = hecho ("#7 recibió 5", "#7 murió"). Reproducir eventos da siempre el mismo historial,
+  cambien o no las reglas de decisión.
+
+Cada entrada del log es un **lote** de eventos etiquetado con el comando que lo causó (quién actuó y con qué acción).
+El comando es **metadato**: sirve para mostrar qué hizo el jugador y, si algún día interesa, para volver a simular
+partidas reales con reglas nuevas y comparar balance. Nunca se usa para reconstruir el estado.
+
+Matiz: los eventos son estables frente a cambios en *decidir*, pero no frente a cambios en *aplicar* o en la forma
+del propio evento. Si un evento cambia de significado o de campos, se versiona y los antiguos se traducen al formato
+nuevo al leerlos (*upcasting*).
+
+Alternativa descartada:
+
+- **Log de comandos + semilla**: más pequeño, pero el resultado depende de la versión de las reglas.
+
+### 13. Hay dos historiales, y no se mezclan
+
+| | Dónde | Qué contiene | ¿Se rebobina? |
+|---|---|---|---|
+| **Log de la partida** | `Game` | `Played(command, events)`, `Rewound(toVersion)` | No: solo crece (*append-only*) |
+| **Historia del mundo** | Derivada del log | Los `Event` del dominio de la rama activa | Sí: es la rama en la que estás |
+
+El dominio (`Floor`, acciones, efectos) solo conoce los eventos del mundo. `Played` y `Rewound` son de la capa de
+aplicación. Si una regla del dominio necesita "recordar" algo del pasado (por ejemplo, cuántas veces ha golpeado
+alguien), se guarda en el estado al aplicar el evento correspondiente, no consultando el log.
+
+### 14. Rebobinar es un evento más: `Rewound(toVersion)`; el árbol es una proyección
+
+Inspirado en el patrón Memento (el `Floor` inmutable es la instantánea) y en el undo de Emacs:
+**rebobinar no borra nada**.
+
+- Cada entrada del log tiene una **versión** (su posición en el log), y cada versión tiene un estado resultante:
+  - `Played` en la versión *n*: el estado de la versión *n − 1* evolucionado con sus eventos.
+  - `Rewound(toVersion = k)` en la versión *n*: el mismo estado que la versión *k*.
+- El destino es **absoluto**, no relativo ("1 atrás"). Así no existe la ambigüedad de qué hace rebobinar
+  justo después de rebobinar.
+- Jugar después de rebobinar crea de hecho una **bifurcación**: la rama antigua sigue en el log.
+- **El árbol de estados es un read model** (CQRS): una proyección del log que la UI usa para mostrar las ramas y
+  elegir a qué versión volver. Cada `Played` cuelga del nodo de la versión anterior; cada `Rewound` mueve el nodo actual.
+- Un paso del log es una llamada a `play`: la acción del jugador más las respuestas de los monstruos hasta que le
+  vuelve a tocar. No se rebobina a mitad del turno de un monstruo.
+- **Instantáneas como caché**: reconstruir el estado de una versión plegando desde el inicio es O(n).
+  La capa de aplicación puede guardar `Floor` de versiones intermedias; es una optimización, no fuente de verdad.
+
+Alternativas descartadas:
+
+- **Borrar el último estado**: pierde información.
+- **Árbol de estados como fuente de verdad**: el log lineal contiene la misma información y además el orden en que
+  ocurrió todo; el árbol se deriva de él.
+
+### 15. Azar determinista con semilla en el estado
+
+Hoy no hay aleatoriedad, pero cuando la haya:
+
+- El estado del generador vive **dentro del estado inmutable** y avanza al aplicar eventos. Nunca hay un `Random` global.
+- Desde la misma versión, la misma acción da siempre el mismo resultado, también después de rebobinar (sin *save-scumming*).
+- El resultado de cada tirada queda en el evento (es un hecho completo, decisión 11), así que reproducir el log
+  no necesita volver a tirar.
+
+## Diagrama objetivo
 
 ```mermaid
 classDiagram
+    class Game {
+        <<capa de aplicación>>
+        +log: List~LogEntry~
+        +player: EntityId
+        +current: Floor
+        +play(action: Action) Game
+        +rewind(toVersion: Int) Game
+        +tree() StateTree
+        +isOver() Boolean
+    }
+    class LogEntry {
+        <<sealed>>
+        +version: Int
+    }
+    class Played {
+        +actor: EntityId
+        +action: Action
+        +events: List~Event~
+    }
+    class Rewound {
+        +toVersion: Int
+    }
+    class StateTree {
+        <<read model>>
+    }
     class Floor {
         <<immutable>>
         +tiles: Map~Position, Tile~
         +crawlers: Map~Position, Crawler~
-        +history: List~Event~
+        +apply(event: Event) Floor
         +contains(position: Position) Boolean
         +tileAt(position: Position) Tile?
         +neighborOf(position: Position, direction: Direction) Position?
@@ -164,10 +288,6 @@ classDiagram
         +positionOf(id: EntityId) Position?
         +crawler(id: EntityId) Crawler?
         +isAlive(id: EntityId) Boolean
-        +move(id: EntityId, direction: Direction) Floor
-        +replace(crawler: Crawler) Floor
-        +remove(id: EntityId) Floor
-        +record(event: Event) Floor
     }
     class Tile {
         <<enumeration>>
@@ -190,8 +310,6 @@ classDiagram
     }
     class FloorLayout {
         <<config del generador>>
-        +roomCount
-        +roomSize
     }
     class Crawler {
         <<immutable>>
@@ -218,7 +336,7 @@ classDiagram
     }
     class Action {
         <<interface>>
-        +execute(turn: Turn) Floor
+        +decide(turn: Turn) List~Event~
     }
     class Skill {
         +target: Target
@@ -237,21 +355,28 @@ classDiagram
     }
     class Effect {
         <<interface>>
-        +apply(turn: Turn, target: EntityId) Floor
+        +decide(turn: Turn, target: EntityId) List~Event~
     }
     class Damage {
         +amount: Int
     }
     class Event {
         <<sealed>>
-        Moved
-        Blocked
-        Hit
-        Died
+        +applyTo(floor: Floor) Floor
     }
+    class Moved
+    class Blocked
+    class Hit
+    class Died
+
+    Game "1" *-- "*" LogEntry
+    LogEntry <|-- Played
+    LogEntry <|-- Rewound
+    Played "1" *-- "*" Event
+    Game ..> StateTree : proyecta
+    Game ..> Floor : deriva del log
     Floor "1" *-- "*" Tile : indexed by Position
     Floor "1" *-- "*" Crawler : indexed by Position
-    Floor "1" *-- "*" Event
     FloorLayout ..> Floor : configura la generación
     Crawler --> Faction
     Crawler --> Health
@@ -263,23 +388,35 @@ classDiagram
     Target <|.. Self
     Target <|.. Adjacent
     Effect <|.. Damage
-    Action ..> Turn
-    Target ..> Turn
-    Effect ..> Turn
+    Event <|-- Moved
+    Event <|-- Blocked
+    Event <|-- Hit
+    Event <|-- Died
+    Action ..> Event : decide
+    Effect ..> Event : decide
+    Event ..> Floor : se aplica a
 ```
+
+## Migración pendiente (código actual → decisiones 11 a 15)
+
+- `Action.execute(turn): Floor` → `Action.decide(turn): List<Event>`.
+- `Effect.apply(turn, target): Floor` → `Effect.decide(turn, target): List<Event>`.
+- `Floor.move(id, direction)` → la lógica de decisión pasa a `Walk`; `Moved.applyTo` reubica al crawler.
+- `Floor.history` y `Floor.record` desaparecen: la historia sale del log.
+- `Floor.replace` y `Floor.remove` quedan como primitivas que usan los eventos al aplicarse.
+- Crear `Game` con el log, `play`, `rewind(toVersion)` y la proyección del árbol.
 
 ## Pendiente de decidir
 
-- **Clase gestora de la partida**: la propuesta es `Game(floor, player: EntityId)` con `play(action): Game` e `isOver()`.
-  `play` ejecutaría la acción del jugador y después resolvería los turnos de los monstruos hasta que le toque otra vez al jugador.
-- **Orden de los turnos**:
+- **Orden de los turnos** dentro de un `play`:
   - A. Ronda fija: jugador y luego cada monstruo vivo en orden.
   - B. Velocidad o energía.
   - C. Estrategia `TurnOrder` inyectada.
 - **IA de los monstruos**: cómo se elige la acción de un crawler que no controla el jugador.
 - **Composición de acciones**: el resto del equivalente de `Move → Attempt → Effect / Condition / Number` del vídeo
   (precisión, combos, condiciones, números dinámicos). Hoy solo existen `Skill`, `Target` y `Effect`.
-- **Azar**: fuente de aleatoriedad inyectable para que los tests sean deterministas.
+- **Serialización del log**: formato de eventos y comandos para guardar partidas, y cómo se versionan.
+- **Forma del árbol** (`StateTree`): qué necesita la UI (nodos, rama activa, etiquetas por versión).
 - **Rooms en las reglas**: cuándo hacen falta y si se derivan o se etiquetan (decisión 7).
 - **Generación del nivel**: rejilla de rooms, puertas, llaves, y la forma de `FloorLayout`.
 - **Objetos sobre el terreno** (llaves, cofres...): irían en otro mapa del floor, no en `Tile`.
