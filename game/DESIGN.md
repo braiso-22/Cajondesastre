@@ -69,7 +69,8 @@ No hay clases `Hero` ni `Monster`. Todos son `Crawler`, y lo que los distingue s
 
 - **`faction: Faction`** (enum, por pragmatismo, igual que `Element` en el vídeo) dice quién es hostil a quién
   (`crawler.isHostileTo(other)`).
-- **`health: Health`**: value object que nunca es negativo; a 0 está agotada.
+- **`health: Health(points, max)`**: value object con vida actual y máxima; `points` siempre está en `0..max`
+  y a 0 está agotada. `Health.full(max)` crea una vida llena. El máximo existe ya para poder curar con tope.
 - **El `Floor` no sabe quién es el jugador.** Lo sabe `Game`, que guarda su `EntityId` y lo usa para:
   - decidir quién elige la acción de cada turno: el jugador si el actor es ese id, la IA en otro caso;
   - saber cuándo termina la partida: cuando ese crawler ya no está vivo.
@@ -148,7 +149,16 @@ El tamaño del `Floor` se deduce de sus casillas.
 
 ### 10. Morir es salir del mapa
 
-Cuando `Damage` agota la vida de un crawler, decide `Hit` seguido de `Died`. Aplicar `Died` lo quita del floor.
+Cuando `Damage` agota la vida de un crawler, decide `Hit` seguido de `Died`. Aplicar `Hit` deja la vida a 0
+y aplicar `Died` lo quita del floor.
+
+Entre los dos eventos existe un instante en que un crawler a 0 de vida sigue en el mapa. **Se acepta**: solo
+ocurre dentro de un lote, y `Game` solo expone estados entre lotes. A cambio, la muerte es un hecho explícito
+(`Died`), útil para reglas del tipo "al morir…" y para la UI.
+
+Alternativa descartada:
+
+- **Que `Hit` quite al crawler al llegar a 0, sin `Died`**: más compacto, pero la muerte queda implícita.
 "Vivo" equivale a "está en `crawlers`" (`floor.isAlive(id)`), así que no hay crawlers muertos ocupando casillas.
 Un efecto sobre una casilla donde no hay nadie no decide nada (lista vacía).
 
@@ -173,7 +183,7 @@ Es el mismo `fold` que antes, pero acumulando eventos además de evolucionar el 
 **Qué no sabe el dominio**: dónde se guardan los eventos, cómo se publican a la UI, la persistencia ni la red.
 Eso es la capa de aplicación (`Game` y lo que haya por encima), que llama a `decide`, añade al log y evoluciona.
 
-**Los eventos son hechos completos**: `Hit(attacker, target, amount = 5)`, no "aplica la fórmula de daño".
+**Los eventos son hechos completos**: `Hit(attacker, target, requested = 5, dealt = 3)`, no "aplica la fórmula de daño".
 Aplicar un evento nunca vuelve a ejecutar reglas.
 
 Alternativa descartada:
@@ -289,6 +299,33 @@ Pendiente cuando se quieran diagonales: hoy, si el primer paso se bloquea, el se
 (acaba en un movimiento recto). Si una diagonal debe ser "todo o nada", será un decorador sobre `Chain`
 que descarta los eventos si alguno es `Blocked`.
 
+### 21. `Hit` guarda el daño pedido y el real
+
+`Hit(attacker, target, requested, dealt)`: `requested` es el daño del golpe y `dealt` la vida que se ha perdido
+de verdad, que es menor cuando el golpe sobrepasa la vida que quedaba. Las estadísticas y la UI no tienen que deducir nada.
+
+### 22. `Damage` siempre hace daño
+
+El valor de un `Damage` tiene que ser mayor que 0. Un ataque que no quita vida no es un daño, sino otra cosa
+(envenenar, empujar...), y será su propio efecto. Cuando haya inmunidades, serán un evento propio (`Immune`),
+no un daño de 0.
+
+- Con un `Fixed`, se valida al construir el `Damage`.
+- Con un valor calculado, se valida al evaluarlo, siempre antes de mirar la casilla. Un valor no positivo es un
+  error de configuración, no un caso de juego.
+
+### 23. Los números son `Amount`, componibles (el `INumber` del vídeo)
+
+`Amount.evaluate(turn): Int` es un `sealed interface` (decisión 16). Hoy existen:
+
+- `Fixed(value)`: un valor fijo. `Damage(5)` es una forma corta de `Damage(Fixed(5))`.
+- `Sum(parts)`: la suma de varios.
+- `Times(amount, factor)`: un valor multiplicado por un entero.
+
+Se llama `Amount` y no `Number` para no tapar `kotlin.Number`. Los valores que dependan del actor, del objetivo
+o del azar se añadirán como nuevas implementaciones. Si alguno necesita la casilla objetivo, `evaluate` recibirá
+también la posición. El resultado ya calculado siempre queda en el evento (decisión 11).
+
 ## Diagrama objetivo
 
 ```mermaid
@@ -364,6 +401,7 @@ classDiagram
     class Health {
         <<value object>>
         +points: Int
+        +max: Int
         +isDepleted: Boolean
     }
     class Faction {
@@ -403,7 +441,21 @@ classDiagram
         +decide(turn: Turn, at: Position) List~Event~
     }
     class Damage {
-        +amount: Int
+        +amount: Amount
+    }
+    class Amount {
+        <<sealed>>
+        +evaluate(turn: Turn) Int
+    }
+    class Fixed {
+        +value: Int
+    }
+    class Sum {
+        +parts: List~Amount~
+    }
+    class Times {
+        +amount: Amount
+        +factor: Int
     }
     class Event {
         <<sealed>>
@@ -435,6 +487,12 @@ classDiagram
     Target <|.. Self
     Target <|.. Adjacent
     Effect <|.. Damage
+    Damage --> Amount
+    Amount <|.. Fixed
+    Amount <|.. Sum
+    Amount <|.. Times
+    Sum --> "*" Amount
+    Times --> Amount
     Event <|-- Moved
     Event <|-- Blocked
     Event <|-- Hit

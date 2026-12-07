@@ -5,15 +5,21 @@ sealed interface Effect {
     fun apply(turn: Turn, at: Position): Floor
 }
 
-data class Damage(val amount: Int) : Effect {
+/** Quita vida. Un golpe que no hace daño no es un [Damage]: el valor tiene que ser mayor que 0. */
+data class Damage(val amount: Amount) : Effect {
+    constructor(amount: Int) : this(Fixed(amount))
+
     init {
-        require(amount >= 0) { "Damage must not be negative: $amount" }
+        require(amount !is Fixed || amount.value > 0) { "Damage must be positive: ${(amount as Fixed).value}" }
     }
 
     override fun apply(turn: Turn, at: Position): Floor {
+        val requested = amount.evaluate(turn)
+        require(requested > 0) { "Damage must be positive: $requested" }
         val crawler = turn.floor.crawlerAt(at) ?: return turn.floor
-        val hurt = crawler.damaged(amount)
-        val floorAfterHit = turn.floor.record(Event.Hit(turn.actor, crawler.id, amount))
+        val hurt = crawler.damaged(requested)
+        val dealt = crawler.health.points - hurt.health.points
+        val floorAfterHit = turn.floor.record(Event.Hit(turn.actor, crawler.id, requested, dealt))
         return if (hurt.isDead) {
             floorAfterHit.remove(crawler.id).record(Event.Died(crawler.id))
         } else {
