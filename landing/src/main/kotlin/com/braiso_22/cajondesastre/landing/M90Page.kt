@@ -38,7 +38,13 @@ private val slides = listOf(
     Slide("$UPLOADS/2023/12/slide04.jpg", "que busca y aprecia el valor de la transformación"),
 )
 
-private data class Work(val title: String, val client: String, val url: String, val image: String, val hoverImage: String)
+private data class Work(
+    val title: String,
+    val client: String,
+    val url: String,
+    val image: String,
+    val hoverImage: String
+)
 
 private val works = listOf(
     Work(
@@ -92,7 +98,8 @@ private val services = listOf(
     ),
 )
 
-private val menu = listOf("somos" to "Somos", "trabajos" to "Trabajos", "servicios" to "Servicios", "contacto" to "Contacto")
+private val menu =
+    listOf("somos" to "Somos", "trabajos" to "Trabajos", "servicios" to "Servicios", "contacto" to "Contacto")
 
 /** Inserta líneas separadas por `<br>`. */
 private fun FlowOrPhrasingContent.lines(lines: List<String>) {
@@ -212,7 +219,12 @@ internal fun HTML.m90Page() {
                         works.forEach { work ->
                             article("work") {
                                 div("work-h") {
-                                    a(href = work.url, classes = "post-image") { img(src = work.image, alt = work.title) }
+                                    a(href = work.url, classes = "post-image") {
+                                        img(
+                                            src = work.image,
+                                            alt = work.title
+                                        )
+                                    }
                                     a(href = work.url, classes = "hover-image") {
                                         attributes["tabindex"] = "-1"
                                         attributes["aria-hidden"] = "true"

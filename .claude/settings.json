@@ -1,5 +1,11 @@
 {
   "worktree": {
     "bgIsolation": "none"
+  },
+  "permissions": {
+    "deny": [
+      "Edit(/game/src/*Test/**)",
+      "Edit(game/src/*Test/**)"
+    ]
   }
 }

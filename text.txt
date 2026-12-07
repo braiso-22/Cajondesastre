@@ -1,0 +1,85 @@
+// 1. Proceso antes de programar (Método de Diseño)¿Cómo empieza y qué preguntas se hace sobre el dominio?
+El autor inicia el diseño utilizando un enfoque Top-Down (de arriba hacia abajo / de fuera hacia adentro)1. En lugar de comenzar por las partes individuales (como los ataques o las estadísticas), se pregunta cómo se consumirá cada abstracción antes de definir cómo se construye1. Su objetivo primordial no es imitar el código interno histórico de Pokémon, sino crear abstracciones efectivas que reduzcan la complejidad23. Las preguntas fundamentales que plantea son: ¿Cuáles son las reglas invariantes que todos los movimientos deben cumplir? y ¿Cómo podemos hacer que los estados imposibles sean imposibles a nivel de sistema de tipos?45.Identificación y filtrado de conceptos (Sustantivos, Verbos y Reglas):Sustantivos a Objetos/Tipos: Mapea directamente conceptos del dominio a interfaces y clases: Battle (el combate/turno), Battler (el Pokémon), Move (movimiento), Attempt (intento de impacto), Effect (efecto en el estado), Condition (predicados contextuales) y Number (valores numéricos adaptativos)1more_horiz.De Verbos a Sustantivos (Command Pattern): Transforma la acción de "ejecutar un ataque" (un verbo) en un objeto de primera clase (IMove / IEffect), lo que permite tratar las acciones como datos: almacenarlas en listas, pasarlas por parámetro o decorarlas10.Conceptos descartados:Herencia masiva de movimientos: Descarta crear una subclase por cada movimiento (ej. class ThunderboltMove extends Move), ya que causaría una explosión inmanejable de clases; prefiere instanciar una clase genérica Move configurada con piezas comportamentales511.Valores nulos (null): Descarta el uso de null para efectos opcionales o ausentes, reemplazándolo por el patrón Null Object (NoEffect)12more_horiz.Valores numéricos primitivos hardcodeados: Descarta usar double o int estáticos en efectos donde el valor dependa del contexto del combate, sustituyéndolos por la interfaz INumber815.Herramientas de diseño y orden de decisiones:
+Usa diagramas informalizados de grafos de objetos ( Object diagrams) para visualizar cómo se conectan e inyectan las instancias16more_horiz. El orden de decisión sigue este flujo:Estructurar el entorno global y la dirección del turno (Battle y Battler) (04:15)119.Definir la interfaz principal del comando (IMove) con el método execute(Battle) (06:30)20.Descomponer el movimiento de forma descendente: IAttempt $\rightarrow$ ICondition $\rightarrow$ IEffect $\rightarrow$ INumber / ITarget (13:10)6more_horiz.Envolver las acciones en Decoradores (WithPrecondition, WithApplicability) para gestionar validaciones de reglas previas (09:40)6more_horiz.2. Modelado (Tipos, Estado, Combate, Variación y Value Objects)A. Lista de Clases, Interfaces y TiposIMove (Interfaz): Abstracción principal del movimiento. Contiene execute(Battle battle): void (06:30)20.Move (Clase Concreta): Implementa IMove. Contiene Name (string), Element (enum) y Attempt (IAttempt) (09:10)56.WithPrecondition y WithApplicability (Decoradores de IMove): Envuelven un IMove para validar condiciones previas a nivel de combate (ICondition<Battle>) o de Pokémon objetivo (ICondition<Battler>) (09:40)6more_horiz.IAttempt (Interfaz): Define la ejecución de un intento de ataque. Contiene execute(Battle battle): void (13:20)624.Attempt (Clase Concreta): Representa un intento simple. Almacena Animation, Accuracy (ICondition<Battle>), OnHit (IEffect), OnMiss (IEffect) y After (IEffect) (14:10)21.Cascade (Composite de IAttempt): Ejecuta una lista secuencial de intentos (ej. Triple Kick); si uno falla, se interrumpe la cadena (15:50)25.Combo (Composite de IAttempt): Ejecuta un efecto Every repetidamente un número de veces determinado por un INumber (ej. Fury Attack) (16:40)1726.IEffect (Interfaz): Representa una mutación del estado de batalla. Contiene apply(Battle battle): void (22:15)927.FormulaDamage, DirectDamage, Paralysis, RestoreHP (Efectos Hojas): Modificaciones concretas de estado (22:40)27.Sequence (Composite de IEffect): Ejecuta múltiples IEffect en orden (07:30)28more_horiz.ConditionEffect (Composite de IEffect): Ejecuta un efecto pass o fail según el resultado de un ICondition (07:45)27more_horiz.ICondition<T> (Interfaz Genérica): Predicado de evaluación. Contiene check(T input): boolean (18:10)33more_horiz.And, Or, Not (Composites de ICondition): Operadores lógicos sobre otras condiciones (08:50)3436.HasElement, IsParalyzed, Probability (Condiciones Hojas): Evaluaciones específicas de estado o azar (18:30)7more_horiz.For (Elevador / Lifter): Convierte un ICondition<Battler> en un ICondition<Battle> apoyándose en un ITarget (19:50)36more_horiz.ITarget (Interfaz Selector): Contiene resolve(Battle battle): Battler (ej. Attacker, Defender) (20:10)3738.INumber (Interfaz Estrategia): Representa valores cuantitativos evaluados dinámicamente. Contiene evaluate(Battle battle): double (26:30)8more_horiz.B. Representación del Estado (Mutabilidad vs. Inmutabilidad)Combate mutable por simplicidad: La clase Battle mantiene el estado de forma mutable. Los métodos execute(Battle) y apply(Battle) modifican directamente la instancia de combate recibida920.Alternativa Inmutable expresada: El autor aclara que, en un diseño funcional/inmutable, execute recibiría un estado y devolvería uno nuevo: execute(Battle): Battle o execute(Turn): Turn1120.Movimientos inmutables: Los objetos de movimiento y sus componentes (Move, Attempt, Effect, Condition) son completamente inmutables una vez instanciados11.C. Modelado del Combate / TurnoLa clase Battle representa el contexto del turno y almacena la dirección del combate mediante dos roles: Attacker y Defender140. El Battler (invocador) contiene los IMove inyectados41. Al resolver un movimiento, el invocador llama a move.execute(battle), pasando la instancia de Battle (el receptor)4142. El movimiento muta la batalla y, al concluir el turno, la clase Battle invierte las referencias de atacante y defensor19.D. Tratamiento de la Variación sin switch/if por tipoSe elimina cualquier sentencia condicionada por tipo mediante Composición + Patrón Strategy:Las variaciones de daño ocurren inyectando distintas implementaciones de IEffect (FormulaDamage, DirectDamage)27.La variación de comportamiento cuantitativo se resuelve inyectando distintos INumber (ej. un valor fijo vs. WeightedDistribution)1543.La variación de reglas de activación se logra componiendo operadores lógicos And/Or/Not en ICondition3436.E. Value Objects y Abstracciones de DominioINumber: Actúa como un Value Object evaluable que encapsula fórmulas o distribuciones probabilísticas815.ITarget (Attacker, Defender): Value Objects inmutables que representan la selección de rol en el combate3738.Enums (Element): Utilizados para los tipos elementales de Pokémon (Normal, Electric, Fighting, Ground)44.3. Principios y Heurísticas (OOP, Antipatrones y Frases Clave)A. Principios OOP AplicadosComposición sobre Herencia: Los movimientos se construyen ensamblando piezas pequeñas (Attempt, Effect, Condition) en lugar de heredar de una clase base45.Single Responsibility Principle (SRP): Cada clase tiene un único propósito. Por ejemplo, WithApplicability solo verifica compatibilidad2233, FormulaDamage solo calcula daño de fórmula27 y Probability solo evalúa el azar21.Open/Closed Principle (OCP): Se agregan nuevos tipos de ataques, efectos o condiciones creando nuevas clases que implementan IEffect, ICondition o INumber, sin modificar el código existente4more_horiz.Dependency Injection: Todas las dependencias comportamentales se inyectan en los constructores27more_horiz.Null Object Pattern: Sustitución de referencias nulas por instancias de NoEffect en parámetros opcionales (onMiss, after), suprimiendo los if (effect != null)12more_horiz.B. Antipatrones Criticados y AlternativasSubtipeado exhaustivo (Clases por cada movimiento): Critica crear jerarquías gigantescas de clases de ataque. Alternativa: Instancias del tipo Move configuradas con composiciones de patrones511.Comprobaciones de null dispersas: Critica el uso de null para denotar ausencia de acción. Alternativa: NoEffect1213.Purismo rígido vs. Pragmatismo en Enums: Discute que, aunque los puristas de OOP consideran los Enums procedimentales, su uso para conceptos estáticos como Element es pragmático y evita complejidad innecesaria4448.C. Reglas Prácticas y Frases Clave"Make impossible states impossible" (Hacer que los estados imposibles sean imposibles a nivel de sistema de tipos) (04:10)5."Turn verbs into nouns" (Convertir los verbos y acciones en sustantivos y objetos) (14:30)10."Don't use null to represent the absence of behavior — use a real object that does nothing" (18:45)12."Create abstractions that reduce complexity, not abstractions that introduce additional complexity" (01:50)2.4. Evolución del Diseño (Iteraciones y Trade-offs)A. Iteraciones y RefactorizacionesPrimera Aproximación (Métodos en clases monolíticas): Codificar la lógica directamente dentro de los Pokémon o con bloques if/else. Problema: Inflexibilidad y duplicación211.Abstracción a Command Pattern (IMove): Empaquetar la ejecución dentro de objetos ejecutables execute(Battle)2046.Separación de gating mediante Decoradores (WithPrecondition y WithApplicability): Al notar que algunos ataques fallaban por reglas globales y otros por inmunidad de tipo generando mensajes distintos ("But it failed" vs "But it didn't affect..."), extrajo las validaciones a decoradores22more_horiz.Generalización de Valores a INumber: Reemplazó los tipos double primitivos por INumber al requerir efectos con golpes múltiples aleatorios o basados en estados8more_horiz.B. Decisiones Abiertas y Trade-offs ReconocidosMutabilidad de Battle vs. Inmutabilidad pura: Mutar Battle simplifica la firma a void, pero pierde la transparencia referencial de devolver una nueva Battle en cada turno1120.Referencias del Receptor en el Patrón Command: En el patrón Command clásico, el comando almacena la referencia al receptor. Aquí se optó por pasar Battle como argumento a execute(battle). Almacenar el receptor en el constructor habría obligado a introducir una Factoría de Movimientos (MoveFactory) por cada combate4142.Uso de Enums en lugar de Subtipos: Optar por Element como Enum en lugar de clases de tipo es un compromiso entre pureza OOP y simplicidad técnica4448.5. Lenguaje y Detalles TécnicosLenguaje: C# / Java (OOP con tipado estático fuerte)6more_horiz.Construcciones del Lenguaje Utilizadas:Interfaces: IMove, IAttempt, IEffect, ICondition<T>, INumber, ITarget6more_horiz.Genéricos (Polimorfismo Paramétrico): ICondition<T> parametrizado para Battle o Battler635.Sobrecarga de Constructores / Parámetros Opcionales: Permite definir Attempt asignando NoEffect por defecto14.Testeo y Validación del Diseño:
+Valida la flexibilidad del diseño expresando movimientos reales del juego con mecánicas radicalmente distintas:// 1. Tackle: Movimiento simple con precisión y daño de fórmula (29:30)
+var tackle = new Move(
+    name: "Tackle",
+    element: Element.Normal,
+    attempt: new Attempt(
+        animation: Animation.Tackle,
+        accuracy: new Probability(0.95),
+        onHit: new FormulaDamage(40)
+    )
+);
+
+// 2. Body Slam: Daño de fórmula + efecto condicional secundario (30:00)
+var bodySlam = new Move(
+    name: "Body Slam",
+    element: Element.Normal,
+    attempt: new Attempt(
+        animation: Animation.BodySlam,
+        accuracy: new Probability(1.00),
+        onHit: new Sequence(
+            new FormulaDamage(85),
+            new ConditionEffect(
+                condition: new Probability(0.30),
+                pass: new Paralysis(Target.Defender)
+            )
+        )
+    )
+);
+
+// 3. Triple Kick: Secuencia en cascada de varios intentos (31:00)
+var tripleKick = new Move(
+    name: "Triple Kick",
+    element: Element.Fighting,
+    attempt: new Cascade(
+        new Attempt(Animation.Kick, new Probability(0.90), new FormulaDamage(10)),
+        new Attempt(Animation.Kick, new Probability(0.90), new FormulaDamage(20)),
+        new Attempt(Animation.Kick, new Probability(0.90), new FormulaDamage(30))
+    )
+);
+
+// 4. Jump Kick: Efecto en caso de fallo (onMiss crash damage) (32:10)
+var jumpKick = new Move(
+    name: "Jump Kick",
+    element: Element.Fighting,
+    attempt: new Attempt(
+        animation: Animation.Kick,
+        accuracy: new Probability(0.95),
+        onHit: new FormulaDamage(100),
+        onMiss: new CrashDamage(Target.Attacker)
+    )
+);
+
+// 5. Fury Attack: Combo con número de golpes variable (WeightedDistribution) (36:00)
+var furyAttack = new Move(
+    name: "Fury Attack",
+    element: Element.Normal,
+    attempt: new Combo(
+        animation: Animation.Tackle,
+        accuracy: new Probability(0.85),
+        hits: new WeightedDistribution(
+            (2, 0.375), (3, 0.375), (4, 0.125), (5, 0.125)
+        ),
+        every: new FormulaDamage(15)
+    )
+);
+
+// 6. Thunder Wave: Movimiento decorado con Aplicabilidad y Precondición (38:00)
+var thunderWave = new WithApplicability(
+    condition: new Not(new HasElement(Element.Ground)),
+    move: new WithPrecondition(
+        condition: new Not(new For(Target.Defender, new IsParalyzed())),
+        move: new Move(
+            name: "Thunder Wave",
+            element: Element.Electric,
+            attempt: new Attempt(
+                animation: Animation.Thunder,
+                accuracy: new Probability(1.00),
+                onHit: new Paralysis(Target.Defender)
+            )
+        )
+    )
+);
+6. Resumen FinalA. Los 10 Aprendizajes Más ImportantesDiseñar Top-Down (02:15): Define las interfaces desde el punto de vista del cliente que las consume antes de implementar su estructura interna1.Patrón Command para Acciones (14:30): Convierte los verbos de acción en objetos (IMove) para poder almacenarlos, parametrizarlos y decorarlos10.Composición sobre Herencia (13:10): Construye comportamientos complejos ensamblando objetos pequeños (Attempt, Effect, Condition) en lugar de subclases45.Patrón Null Object (18:45): Utiliza objetos que representan la ausencia de acción (NoEffect) para eliminar condicionales de tipo null1213.Inyección de Estrategias (IEffect) (03:20): Aísla las variaciones de algoritmos de estado mediante la interfaz IEffect inyectada en el contexto2739.Estructuras Recursivas con Composite (07:50): Permite que secuencias y condiciones contengan elementos de su mismo tipo (Sequence, And, Or), logrando anidamientos infinitos2829.Decoradores para Reglas y Precondiciones (11:40): Envuelve comandos (WithPrecondition, WithApplicability) para añadir controles de paso sin modificar la lógica base del movimiento4950.Evaluación Perezosa y Contextual (INumber) (26:30): Abstrayendo números como evaluadores contra el estado (Battle), se soporta aleatoriedad y fórmulas sin fijar primitivos estáticos815.Elevación de Contexto o Lifting (For) (19:50): Eleva predicados de entidad individual (Battler) a condiciones globales de entorno (Battle) mediante selectores de objetivo (ITarget)36more_horiz.Hacer Imposibles los Estados Imposibles (04:10): Diseña el sistema de tipos de manera que el compilador impida instanciar combinaciones de juego inválidas5.B. Checklist de Pasos para Aplicar a un Dungeon Crawler Cenital por TurnosDefinir el Estado Global del Entorno: Crear la clase DungeonContext (o TurnState) con la grilla, posición del héroe, enemigos, línea de visión y log de combate.Convertir Acciones de Juego en Comandos (IAction): Definir IAction con el método Execute(DungeonContext context): void.Separar Validación de Ejecución mediante Decoradores: Encapsular acciones en decoradores como WithRangeCheck, WithResourceCost (maná/energía) o WithLineOfSight.Modelar Intentos y Resoluciones (IActionAttempt): Separar el intento de lanzar una habilidad de sus efectos, contemplando precisión, evasión y bloqueo.Modelar Alteraciones de Estado como Estrategias (IEffect): Definir la interfaz IEffect para modificar entidades o baldosas (DamageEffect, KnockbackEffect, SpawnTileEffect, StatusEffect).Implementar Patrón Composite para Cadenas y Áreas: Crear SequenceEffect para combos, AreaOfEffect para ataques en ráfaga y AndCondition / OrCondition para requisitos de lanzamiento.Abstraer Valores Numéricos Adaptativos (IStatNumber): Reemplazar enteros fijos de daño o curación por evaluadores que reciban DungeonContext para calcular modificadores por terreno o estadísticas.Adoptar el Patrón Null Object (NoAction / NoEffect): Usar acciones y efectos nulos para casillas vacías o turnos pasados, evitando validaciones null.
