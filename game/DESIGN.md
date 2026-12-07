@@ -53,6 +53,24 @@ Skill(Adjacent(North), Damage(5)).decide(turn)
   └─ Damage(5).decide(turn, at = (4,4)) → allí está #7 → [Hit(#1, #7, 5)]   (y Died(#7) si se queda sin vida)
 ```
 
+**`turn.execute(action)` es la única entrada pública** para ejecutar una acción (tras la migración, `turn.decide(action)`).
+Es donde viven las reglas que valen para cualquier acción; luego delega en `action.execute(turn)`, que es `internal`
+(por eso `Action` es una `sealed class` y no una interfaz: Kotlin no admite miembros `internal` en interfaces).
+Dentro del módulo, `Skill` y `Chain` siguen componiendo con `execute`. El polimorfismo sigue en cada `Action`.
+
+Reglas del turno hoy:
+
+- El actor tiene que estar en el floor.
+- La acción tiene que estar en el repertorio del actor (decisión 29).
+
+Una acción que no cumple las reglas es un **comando inválido**: se rechaza con una excepción y no produce eventos.
+No es un hecho del juego (a diferencia de `Blocked`, que sí lo es): la UI o la IA no deberían poder proponerla.
+
+Alternativa descartada:
+
+- **Dos entradas públicas (`action.execute(turn)` y `turn.execute(action)`)**: ambigüedad, y una se saltaría
+  en silencio las reglas que se añadieran a la otra.
+
 `Skill(target, effect)` es la acción genérica: decide el efecto para cada casilla objetivo, en orden.
 `Walk(direction)` es la acción de moverse y `Chain(steps)` encadena varias acciones en el mismo turno (decisión 20).
 
@@ -379,7 +397,8 @@ Se implementa cuando aparezca la tercera facción.
 y la UI saben qué opciones tiene. Permite enemigos sin movimiento (un cactus viviente que solo ataca a lo que tiene
 al lado) o sin ataque (un gusano inofensivo que solo te sigue).
 
-Pendiente: que `Game` rechace una acción que no esté en el repertorio del actor.
+`turn.execute` rechaza cualquier acción que no esté en el repertorio del actor (decisión 3). Se compara por igualdad
+estructural (las acciones son data classes): el repertorio contiene las acciones concretas, ya configuradas.
 
 ### 30. `Tile` es un `sealed interface`; la puerta puede estar cerrada con llave
 
@@ -493,9 +512,10 @@ classDiagram
         <<immutable>>
         +floor: Floor
         +actor: EntityId
+        +decide(action: Action) List~Event~
     }
     class Action {
-        <<sealed>>
+        <<sealed class>>
         +decide(turn: Turn) List~Event~
     }
     class Skill {
@@ -617,6 +637,9 @@ classDiagram
 - **IA de los monstruos**: cómo se elige la acción de un crawler que no controla el jugador.
 - **Composición de acciones**: el resto del equivalente de `Move → Attempt → Effect / Condition / Number` del vídeo
   (precisión, combos, condiciones, números dinámicos). Hoy solo existen `Skill`, `Target` y `Effect`.
+- **Repertorio con acciones parametrizadas**: hoy el repertorio lista acciones concretas (`Walk(North)`, `Walk(East)`...).
+  Si un crawler debe poder andar en cualquier dirección o elegir objetivo, habrá que distinguir la capacidad
+  ("puede andar") de la acción concreta ("anda al norte").
 - **Serialización del log**: formato de eventos y comandos para guardar partidas, y cómo se versionan.
 - **Forma del árbol** (`StateTree`): qué necesita la UI (nodos, rama activa, etiquetas por versión).
 - **Rooms en las reglas**: cuándo hacen falta y si se derivan o se etiquetan (decisión 7).
