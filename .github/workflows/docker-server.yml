@@ -6,8 +6,12 @@ on:
     paths:
       - "server/**"
       - "core/**"
+      - "game/**"
       - "landing/**"
       - "app/sharedLogic/**"
+      - "app/webApp/**"
+      - "package.json"
+      - "package-lock.json"
       - "gradle/**"
       - "*.gradle.kts"
       - "gradle.properties"
@@ -18,7 +22,9 @@ on:
     paths:
       - "server/**"
       - "core/**"
+      - "game/**"
       - "landing/**"
+      - "app/**"
       - "Dockerfile"
       - ".github/workflows/docker-server.yml"
   workflow_dispatch:

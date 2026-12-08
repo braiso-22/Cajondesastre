@@ -21,3 +21,6 @@ node_modules/
 # Claude Code: worktrees locales (settings.json sí se versiona)
 .claude/worktrees/
 .claude/settings.local.json
+
+# Build de Vite (se empaqueta en el JAR del server)
+app/webApp/dist/

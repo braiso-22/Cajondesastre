@@ -5,6 +5,7 @@ import com.braiso_22.cajondesastre.api.apiRoutes
 import com.braiso_22.cajondesastre.landing.landingRoutes
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
+import io.ktor.server.http.content.*
 import io.ktor.server.netty.*
 import io.ktor.server.routing.*
 
@@ -22,5 +23,7 @@ fun Application.module() {
         }
         // Web: páginas HTML (landing en "/")
         landingRoutes()
+        // Juego: build de Vite de app/webApp, empaquetado en resources/webapp
+        staticResources("/game", "webapp")
     }
 }
