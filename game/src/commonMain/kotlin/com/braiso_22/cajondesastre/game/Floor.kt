@@ -1,21 +1,21 @@
 package com.braiso_22.cajondesastre.game
 
 /**
- * Contexto raíz: el terreno, quién está dónde y lo que ha pasado.
+ * Estado del mundo: el terreno y quién está dónde. No guarda historia: el estado se deriva de los eventos
+ * (decisión 11) y la historia vive en el log de [Game].
  * No hay rooms en el dominio: una room es un concepto del generador de niveles.
  *
- * El constructor (y con él `copy`) es interno: desde fuera del módulo el floor solo se crea con [Floor.invoke]
- * y solo cambia a través del dominio. Un crawler a 0 de vida es válido a propósito (decisión 10).
+ * El constructor (y con él `copy`) es interno: desde fuera del módulo el floor se crea con [Floor.invoke]
+ * y solo cambia aplicando eventos. Un crawler a 0 de vida es válido a propósito (decisión 10).
  */
 @ConsistentCopyVisibility
 data class Floor internal constructor(
     val tiles: Map<Position, Tile>,
-    val crawlers: Map<Position, Crawler> = emptyMap(),
-    val history: List<Event> = emptyList(),
+    val crawlers: Map<Position, Crawler>,
 ) {
     companion object {
         operator fun invoke(tiles: Map<Position, Tile>, crawlers: Map<Position, Crawler> = emptyMap()): Floor =
-            Floor(tiles, crawlers, emptyList())
+            Floor(tiles, crawlers) // dentro del módulo se resuelve al constructor, no a sí misma
     }
 
     init {
@@ -47,15 +47,16 @@ data class Floor internal constructor(
     fun canEnter(position: Position): Boolean =
         tiles[position]?.isWalkable == true && position !in crawlers
 
-    /** Un paso hacia [direction]. Si la casilla no existe, es una pared o está ocupada, se registra Blocked. */
-    fun move(id: EntityId, direction: Direction): Floor {
-        val from = requireNotNull(positionOf(id)) { "Crawler $id is not on this floor" }
-        val to = neighborOf(from, direction)
-        if (to == null || !canEnter(to)) {
-            return record(Event.Blocked(id, direction))
-        }
-        val crawler = crawlers.getValue(from)
-        return copy(crawlers = crawlers - from + (to to crawler)).record(Event.Moved(id, from, to))
+    /** Evoluciona el estado con un hecho. Es la única forma de cambiar un floor. */
+    fun apply(event: Event): Floor = event.applyTo(this)
+
+    fun apply(events: List<Event>): Floor = events.fold(this) { floor, event -> floor.apply(event) }
+
+    /** Primitiva de [Event.Moved]: lleva al crawler [id] de [from] a [to]. */
+    internal fun relocate(id: EntityId, from: Position, to: Position): Floor {
+        val crawler = requireNotNull(crawlers[from]?.takeIf { it.id == id }) { "Crawler $id is not at $from" }
+        require(to !in crawlers) { "Cannot move $id to $to: it is occupied" }
+        return copy(crawlers = crawlers - from + (to to crawler))
     }
 
     /** Sustituye un crawler que ya está en el floor por su nueva versión, en la misma casilla. */
@@ -68,6 +69,4 @@ data class Floor internal constructor(
         val position = positionOf(id) ?: return this
         return copy(crawlers = crawlers - position)
     }
-
-    internal fun record(event: Event): Floor = copy(history = history + event)
 }

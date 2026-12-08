@@ -3,9 +3,8 @@
 Dungeon crawler cenital por turnos. Cada nivel es un `Floor`: una rejilla de casillas (`Tile`) con crawlers encima.
 Este documento solo trata el **dominio**: la UI queda fuera por ahora.
 
-> ⚠️ **Estado del código**: las decisiones 11 a 15 (event sourcing) están acordadas pero **sin implementar**.
-> El código actual todavía sigue el modelo anterior: los efectos y `Floor.move` devuelven un `Floor`
-> y el historial vive en `Floor.history`. Ver "Migración pendiente" al final.
+> **Estado del código**: el event sourcing (decisiones 11 a 15) está implementado, salvo el azar (no hay aleatoriedad todavía).
+> `Game.play` solo ejecuta la acción del jugador: los turnos de los monstruos esperan al orden de turnos y a la IA.
 
 ## Principios
 
@@ -53,10 +52,11 @@ Skill(Adjacent(North), Damage(5)).decide(turn)
   └─ Damage(5).decide(turn, at = (4,4)) → allí está #7 → [Hit(#1, #7, 5)]   (y Died(#7) si se queda sin vida)
 ```
 
-**`turn.execute(action)` es la única entrada pública** para ejecutar una acción (tras la migración, `turn.decide(action)`).
-Es donde viven las reglas que valen para cualquier acción; luego delega en `action.execute(turn)`, que es `internal`
-(por eso `Action` es una `sealed class` y no una interfaz: Kotlin no admite miembros `internal` en interfaces).
-Dentro del módulo, `Skill` y `Chain` siguen componiendo con `execute`. El polimorfismo sigue en cada `Action`.
+**`turn.decide(action): List<Event>` es la única entrada pública** para decidir una acción; el estado resultante
+es `floor.apply(events)`. Es donde viven las reglas que valen para cualquier acción; luego delega en
+`action.decide(turn)`, que es `internal` (por eso `Action`, `Effect` y `Event` son `sealed class` y no interfaces:
+Kotlin no admite miembros `internal` en interfaces). Dentro del módulo, `Skill` y `Chain` siguen componiendo con
+`decide`. El polimorfismo sigue en cada `Action`.
 
 Reglas del turno hoy:
 
@@ -68,7 +68,7 @@ No es un hecho del juego (a diferencia de `Blocked`, que sí lo es): la UI o la 
 
 Alternativa descartada:
 
-- **Dos entradas públicas (`action.execute(turn)` y `turn.execute(action)`)**: ambigüedad, y una se saltaría
+- **Dos entradas públicas (`action.decide(turn)` y `turn.decide(action)`)**: ambigüedad, y una se saltaría
   en silencio las reglas que se añadieran a la otra.
 
 `Skill(target, effect)` es la acción genérica: decide el efecto para cada casilla objetivo, en orden.
@@ -356,8 +356,8 @@ también la posición. El resultado ya calculado siempre queda en el evento (dec
 
 ### 24. El floor solo cambia a través del dominio
 
-- `replace`, `remove` y `record` son `internal`: los usan los efectos (y, tras la migración, los eventos al aplicarse),
-  pero desde fuera del módulo no se puede cambiar el mundo sin pasar por una acción.
+- `replace`, `remove` y `relocate` son `internal`: son las primitivas que usan los eventos al aplicarse.
+  Desde fuera del módulo el floor solo cambia con `floor.apply(event)`, que es como se reproduce un log.
 - `Floor` sigue siendo `data class` por la igualdad estructural, útil en los tests, pero su constructor es
   `internal` con `@ConsistentCopyVisibility`, así que `copy` también es `internal`. Desde fuera se crea con
   `Floor(tiles, crawlers)`, que es una fábrica (`companion operator fun invoke`) con la misma sintaxis.
@@ -397,8 +397,10 @@ Se implementa cuando aparezca la tercera facción.
 y la UI saben qué opciones tiene. Permite enemigos sin movimiento (un cactus viviente que solo ataca a lo que tiene
 al lado) o sin ataque (un gusano inofensivo que solo te sigue).
 
-`turn.execute` rechaza cualquier acción que no esté en el repertorio del actor (decisión 3). Se compara por igualdad
+`turn.decide` rechaza cualquier acción que no esté en el repertorio del actor (decisión 3). Se compara por igualdad
 estructural (las acciones son data classes): el repertorio contiene las acciones concretas, ya configuradas.
+
+> ⏳ La decisión 32 sustituye la lista plana `actions` por un `Repertoire` de `Ability` (diseñado, sin implementar).
 
 ### 30. `Tile` es un `sealed interface`; la puerta puede estar cerrada con llave
 
@@ -418,23 +420,67 @@ Alternativa descartada:
 - **Sistema de coordenadas**: como en la pantalla, la `x` crece hacia el este y la `y` **hacia el sur**
   (`North` es `dy = -1`). La UI no debe invertirlo.
 
-## Diagrama objetivo
+### 32. El repertorio es un `Repertoire` de `Ability` etiquetadas (diseñado, sin implementar)
+
+Problema: con `actions: List<Action>` hay que recorrer la lista para cualquier pregunta, y no se sabe qué acción
+es de ataque, cuál de movimiento o cuál de una funcionalidad futura. No es un problema de recorrido (un iterador
+propio no lo resuelve), sino de que la lista es anónima y las acciones no dicen qué son.
+
+**`Ability(name, tags, action)`: una acción con datos sobre ella**, como el `Move` del vídeo, que además de
+comportamiento lleva `Name` y `Element`.
+
+- `name`: cómo se llama ("Mordisco", "Embestida"). Lo necesita la UI y hace legible el log.
+- `tags: Set<Tag>`: qué es. **Una habilidad puede tener varias etiquetas** (híbridas): una embestida es
+  `{Movement, Attack}`. `Tag` es un enum por pragmatismo, como `Faction`: hoy `Attack` y `Movement`; se añaden
+  valores cuando aparezca una funcionalidad nueva. Una habilidad tiene al menos una etiqueta.
+- `action`: la `Action` concreta que se decide al usarla.
+
+**`Repertoire(abilities)`: colección de primera clase** (*First-Class Collection*). `Crawler.repertoire`
+sustituye a `Crawler.actions`. Envuelve la lista y responde preguntas del dominio, para que nadie la recorra a mano:
+
+- `withTag(tag)`, y atajos `attacks` y `movements`: las habilidades que tienen esa etiqueta (una híbrida sale en las dos).
+- `named(name)`: una habilidad por nombre.
+- `contains(action)`: lo que usa la regla del repertorio de `turn.decide` (decisión 29).
+- Invariante: los nombres no se repiten dentro de un repertorio.
+- `Repertoire.empty` para los crawlers que no hacen nada.
+
+Las etiquetas son **datos explícitos**, no una clasificación derivada de la estructura de la acción.
+
+Alternativas descartadas:
+
+- **Derivar la categoría de la acción** ("es un ataque si contiene un `Damage`", con un visitor sobre `Skill` y
+  `Chain`): sin datos duplicados, pero ambiguo (¿un `Skill(Self, Damage)` es un ataque?, ¿un `Chain(Walk, Skill)`
+  es movimiento o ataque?) y la clasificación queda escondida en código.
+- **Un `kind` único**: no admite habilidades híbridas.
+- **`Map<Tag, List<Action>>`**: obliga a repetir las híbridas en varias entradas y pierde el nombre.
+- **Un iterador propio**: resuelve cómo se recorre, no qué es cada acción.
+
+Fuera de alcance por ahora (decidido): **capacidades parametrizadas**. Cada `Ability` sigue guardando una acción
+concreta (`Walk(North)` y `Walk(East)` son dos habilidades). Que una habilidad genere las acciones posibles en el
+turno (`ability.options(turn)`, y `repertoire.options(turn)` para la IA y la UI) se decide cuando llegue la IA.
+
+## Diagrama actual
 
 ```mermaid
 classDiagram
     class Game {
         <<capa de aplicación>>
+        +initial: Floor
         +log: List~LogEntry~
         +player: EntityId
+        +version: Int
         +current: Floor
+        -states: List~Floor~
         +play(action: Action) Game
         +rewind(toVersion: Int) Game
+        +stateAt(version: Int) Floor
+        +history() List~Event~
         +tree() StateTree
         +isOver() Boolean
+        +replay(initial, player, log)$ Game
     }
     class LogEntry {
         <<sealed>>
-        +version: Int
     }
     class Played {
         +actor: EntityId
@@ -446,12 +492,17 @@ classDiagram
     }
     class StateTree {
         <<read model>>
+        +parentOf: Map~Int, Int~
+        +current: Int
+        +children(node: Int) List~Int~
+        +pathToRoot(node: Int) List~Int~
     }
     class Floor {
         <<immutable>>
         +tiles: Map~Position, Tile~
         +crawlers: Map~Position, Crawler~
         +apply(event: Event) Floor
+        +apply(events: List~Event~) Floor
         +contains(position: Position) Boolean
         +tileAt(position: Position) Tile?
         +neighborOf(position: Position, direction: Direction) Position?
@@ -462,6 +513,7 @@ classDiagram
         +canEnter(position: Position) Boolean
         ~replace(crawler: Crawler) Floor
         ~remove(id: EntityId) Floor
+        ~relocate(id: EntityId, from: Position, to: Position) Floor
     }
     class Tile {
         <<sealed>>
@@ -494,6 +546,7 @@ classDiagram
         +faction: Faction
         +health: Health
         +actions: List~Action~
+        +repertoire: Repertoire ⏳
         +damaged(amount: Int) Crawler
         +isHostileTo(other: Crawler) Boolean
     }
@@ -502,6 +555,26 @@ classDiagram
         +points: Int
         +max: Int
         +isDepleted: Boolean
+    }
+    class Repertoire {
+        <<first-class collection>>
+        +abilities: List~Ability~
+        +withTag(tag: Tag) List~Ability~
+        +attacks: List~Ability~
+        +movements: List~Ability~
+        +named(name: String) Ability?
+        +contains(action: Action) Boolean
+    }
+    class Ability {
+        <<immutable>>
+        +name: String
+        +tags: Set~Tag~
+        +action: Action
+    }
+    class Tag {
+        <<enumeration>>
+        Attack
+        Movement
     }
     class Faction {
         <<enumeration>>
@@ -516,7 +589,7 @@ classDiagram
     }
     class Action {
         <<sealed class>>
-        +decide(turn: Turn) List~Event~
+        ~decide(turn: Turn) List~Event~
     }
     class Skill {
         +target: Target
@@ -537,8 +610,8 @@ classDiagram
         +direction: Direction
     }
     class Effect {
-        <<sealed>>
-        +decide(turn: Turn, at: Position) List~Event~
+        <<sealed class>>
+        ~decide(turn: Turn, at: Position) List~Event~
     }
     class Damage {
         +amount: Amount
@@ -558,8 +631,8 @@ classDiagram
         +factor: Int
     }
     class Event {
-        <<sealed>>
-        +applyTo(floor: Floor) Floor
+        <<sealed class>>
+        ~applyTo(floor: Floor) Floor
     }
     class Moved
     class Blocked
@@ -577,7 +650,11 @@ classDiagram
     FloorLayout ..> Floor : configura la generación
     Crawler --> Faction
     Crawler --> Health
-    Crawler --> "*" Action : repertorio
+    Crawler --> "*" Action : repertorio (hoy)
+    Crawler --> Repertoire : decisión 32 ⏳
+    Repertoire "1" *-- "*" Ability
+    Ability --> "*" Tag
+    Ability --> Action
     Tile <|.. Ground
     Tile <|.. Wall
     Tile <|.. Door
@@ -606,16 +683,6 @@ classDiagram
     Event ..> Floor : se aplica a
 ```
 
-## Migración pendiente (código actual → decisiones 11 a 15)
-
-- `Action.execute(turn): Floor` → `Action.decide(turn): List<Event>`.
-- `Effect.apply(turn, at): Floor` → `Effect.decide(turn, at): List<Event>`.
-- `Chain` acumula los eventos de cada paso, evolucionando el estado entre pasos.
-- `Floor.move(id, direction)` → la lógica de decisión pasa a `Walk`; `Moved.applyTo` reubica al crawler.
-- `Floor.history` y `Floor.record` desaparecen: la historia sale del log.
-- `Floor.replace` y `Floor.remove` (ya `internal`) quedan como primitivas que usan los eventos al aplicarse.
-- Crear `Game` con el log, `play`, `rewind(toVersion)` y la proyección del árbol.
-
 ## Pendiente de decidir
 
 - **Tipo de `EntityId`: `Int` o `kotlin.uuid.Uuid`.** `Uuid` es estable y multiplataforma en Kotlin 2.5.
@@ -637,9 +704,11 @@ classDiagram
 - **IA de los monstruos**: cómo se elige la acción de un crawler que no controla el jugador.
 - **Composición de acciones**: el resto del equivalente de `Move → Attempt → Effect / Condition / Number` del vídeo
   (precisión, combos, condiciones, números dinámicos). Hoy solo existen `Skill`, `Target` y `Effect`.
-- **Repertorio con acciones parametrizadas**: hoy el repertorio lista acciones concretas (`Walk(North)`, `Walk(East)`...).
-  Si un crawler debe poder andar en cualquier dirección o elegir objetivo, habrá que distinguir la capacidad
-  ("puede andar") de la acción concreta ("anda al norte").
+- **Capacidades parametrizadas** (cuando llegue la IA): hoy cada `Ability` guarda una acción concreta
+  (`Walk(North)`, `Walk(East)`...). La propuesta es `ability.options(turn): List<Action>` como factoría de las acciones
+  posibles en el turno, y `repertoire.options(turn)` como "qué puedo hacer ahora" para la UI y la IA. Entonces la regla
+  de `turn.decide` pasaría a "la acción está entre las opciones del turno" (decisión 32).
+- **Qué habilidad se usó, en el log**: `Played` guarda la acción; podría guardar también el nombre de la `Ability`.
 - **Serialización del log**: formato de eventos y comandos para guardar partidas, y cómo se versionan.
 - **Forma del árbol** (`StateTree`): qué necesita la UI (nodos, rama activa, etiquetas por versión).
 - **Rooms en las reglas**: cuándo hacen falta y si se derivan o se etiquetan (decisión 7).

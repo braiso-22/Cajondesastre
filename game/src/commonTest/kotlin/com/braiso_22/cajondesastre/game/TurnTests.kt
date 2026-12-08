@@ -39,18 +39,19 @@ class TurnTests {
 
         val turn = Turn(floor, actor = heroId)
 
-        val result = turn.execute(action = attack)
+        val events = turn.decide(action = attack)
+        val result = floor.apply(events)
 
-        assertFalse(result.isAlive(orcId))
-        assertNull(result.crawlerAt(Position(2, 1)))
-        assertEquals(hero, result.crawlerAt(Position(2, 2)))
         assertEquals(
             listOf(
                 Event.Hit(attacker = heroId, target = orcId, requested = 8, dealt = 5),
                 Event.Died(orcId),
             ),
-            result.history,
+            events,
         )
+        assertFalse(result.isAlive(orcId))
+        assertNull(result.crawlerAt(Position(2, 1)))
+        assertEquals(hero, result.crawlerAt(Position(2, 2)))
     }
 
     @Test
@@ -67,7 +68,7 @@ class TurnTests {
         val turn = Turn(floor, actor = heroId)
 
         assertFailsWith<IllegalArgumentException> {
-            turn.execute(action = Skill(Adjacent(Direction.North), Damage(1)))
+            turn.decide(action = Skill(Adjacent(Direction.North), Damage(1)))
         }
     }
 }
