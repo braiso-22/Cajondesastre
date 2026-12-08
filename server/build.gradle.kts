@@ -1,3 +1,6 @@
+import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsPlugin
+import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsSetupTask
+
 plugins {
     alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.ktor)
@@ -22,11 +25,28 @@ dependencies {
 // ---------- Front de React (app/webApp) servido en /game ----------
 val webAppDir = rootDir.resolve("app/webApp")
 
+// npm del Node que descarga el plugin de Kotlin (tarea kotlinNodeJsSetup), no el del PATH: el daemon de Gradle
+// (por ejemplo, arrancado desde el IDE) puede no tener nvm en el PATH, y en la terminal `npm` puede ser un alias.
+val nodeJs = NodeJsPlugin.apply(project)
+val nodeExecutable: Provider<String> = nodeJs.executable
+
+/** Ejecuta `npm [args]` con el Node de Gradle, poniendo su `bin` delante en el PATH para los scripts (tsc, vite). */
+fun Exec.npm(vararg args: String) {
+    dependsOn(tasks.withType<NodeJsSetupTask>())
+    workingDir = rootDir
+    args(*args)
+    val node = nodeExecutable // copia local: la lambda no puede capturar el script (configuration cache)
+    doFirst {
+        val nodeBin = File(node.get()).parentFile
+        executable = nodeBin.resolve("npm").path
+        environment("PATH", nodeBin.path + File.pathSeparator + System.getenv("PATH").orEmpty())
+    }
+}
+
 val npmInstall by tasks.registering(Exec::class) {
     description = "Instala las dependencias npm del workspace (necesita la librería JS de sharedLogic)"
     dependsOn(":app:sharedLogic:jsBrowserDevelopmentLibraryDistribution")
-    workingDir = rootDir
-    commandLine("npm", "install", "--no-audit", "--no-fund")
+    npm("install", "--no-audit", "--no-fund")
     inputs.file(rootDir.resolve("package.json"))
     inputs.file(webAppDir.resolve("package.json"))
 }
@@ -34,8 +54,7 @@ val npmInstall by tasks.registering(Exec::class) {
 val buildWebApp by tasks.registering(Exec::class) {
     description = "Compila app/webApp con Vite en app/webApp/dist"
     dependsOn(npmInstall)
-    workingDir = rootDir
-    commandLine("npm", "run", "build", "-w", "webApp")
+    npm("run", "build", "-w", "webApp")
     inputs.dir(webAppDir.resolve("src"))
     inputs.files(
         webAppDir.resolve("index.html"),
