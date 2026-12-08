@@ -9,7 +9,7 @@ data class Turn(val floor: Floor, val actor: EntityId) {
      */
     fun decide(action: Action): List<Event> {
         val crawler = requireNotNull(floor.crawler(actor)) { "Actor $actor is not on this floor" }
-        require(action in crawler.actions) { "$action is not in the repertoire of $actor" }
+        require(action in crawler.repertoire) { "$action is not in the repertoire of $actor" }
         return action.decide(this)
     }
 }

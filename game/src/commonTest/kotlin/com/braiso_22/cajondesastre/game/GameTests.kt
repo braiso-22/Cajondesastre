@@ -25,7 +25,13 @@ class GameTests {
         initial = Floor(
             tiles = room,
             crawlers = mapOf(
-                Position(2, 2) to Crawler(heroId, Faction.Adventurers, Health.full(10), actions = listOf(attack, stepEast)),
+                Position(2, 2) to Crawler(
+                    heroId, Faction.Adventurers, Health.full(10),
+                    repertoire = Repertoire(
+                        Ability("Golpe", setOf(Tag.Attack), attack),
+                        Ability("Paso al este", setOf(Tag.Movement), stepEast),
+                    ),
+                ),
                 Position(2, 1) to Crawler(orcId, Faction.Monsters, Health.full(5)),
             ),
         ),

@@ -393,14 +393,12 @@ Se implementa cuando aparezca la tercera facción.
 
 ### 29. El crawler conoce su repertorio de acciones
 
-`Crawler.actions: List<Action>` es lo que ese crawler puede hacer. Sigue sin decidir nada (es un dato), pero la IA
+`Crawler.repertoire` (un `Repertoire` de `Ability`, decisión 32) es lo que ese crawler puede hacer. Sigue sin decidir nada (es un dato), pero la IA
 y la UI saben qué opciones tiene. Permite enemigos sin movimiento (un cactus viviente que solo ataca a lo que tiene
 al lado) o sin ataque (un gusano inofensivo que solo te sigue).
 
 `turn.decide` rechaza cualquier acción que no esté en el repertorio del actor (decisión 3). Se compara por igualdad
 estructural (las acciones son data classes): el repertorio contiene las acciones concretas, ya configuradas.
-
-> ⏳ La decisión 32 sustituye la lista plana `actions` por un `Repertoire` de `Ability` (diseñado, sin implementar).
 
 ### 30. `Tile` es un `sealed interface`; la puerta puede estar cerrada con llave
 
@@ -420,7 +418,7 @@ Alternativa descartada:
 - **Sistema de coordenadas**: como en la pantalla, la `x` crece hacia el este y la `y` **hacia el sur**
   (`North` es `dy = -1`). La UI no debe invertirlo.
 
-### 32. El repertorio es un `Repertoire` de `Ability` etiquetadas (diseñado, sin implementar)
+### 32. El repertorio es un `Repertoire` de `Ability` etiquetadas
 
 Problema: con `actions: List<Action>` hay que recorrer la lista para cualquier pregunta, y no se sabe qué acción
 es de ataque, cuál de movimiento o cuál de una funcionalidad futura. No es un problema de recorrido (un iterador
@@ -545,8 +543,7 @@ classDiagram
         +id: EntityId
         +faction: Faction
         +health: Health
-        +actions: List~Action~
-        +repertoire: Repertoire ⏳
+        +repertoire: Repertoire
         +damaged(amount: Int) Crawler
         +isHostileTo(other: Crawler) Boolean
     }
@@ -650,8 +647,7 @@ classDiagram
     FloorLayout ..> Floor : configura la generación
     Crawler --> Faction
     Crawler --> Health
-    Crawler --> "*" Action : repertorio (hoy)
-    Crawler --> Repertoire : decisión 32 ⏳
+    Crawler --> Repertoire
     Repertoire "1" *-- "*" Ability
     Ability --> "*" Tag
     Ability --> Action

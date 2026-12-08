@@ -36,13 +36,13 @@ value class Health(val points: Int, val max: Int) {
 
 /**
  * Héroe o monstruo: solo datos. No sabe dónde está ni decide nada.
- * [actions] es su repertorio: lo que puede hacer (un cactus no anda, un gusano no ataca).
+ * [repertoire] es lo que sabe hacer (un cactus no anda, un gusano no ataca).
  */
 data class Crawler(
     val id: EntityId,
     val faction: Faction,
     val health: Health,
-    val actions: List<Action> = emptyList(),
+    val repertoire: Repertoire = Repertoire.empty,
 ) {
     val isDead = health.isDepleted
     fun damaged(amount: Int): Crawler = copy(health = health - amount)

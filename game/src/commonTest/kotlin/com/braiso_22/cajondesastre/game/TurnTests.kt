@@ -27,7 +27,10 @@ class TurnTests {
     @Test
     fun `a crawler kills the adjacent crawler with one hit`() {
         val attack = Skill(Adjacent(Direction.North), Damage(8))
-        val hero = Crawler(heroId, Faction.Adventurers, Health.full(10), actions = listOf(attack))
+        val hero = Crawler(
+            heroId, Faction.Adventurers, Health.full(10),
+            repertoire = Repertoire(Ability("Golpe", setOf(Tag.Attack), attack)),
+        )
         val orc = Crawler(orcId, Faction.Monsters, Health.full(5))
         val floor = Floor(
             tiles = room,
@@ -56,7 +59,10 @@ class TurnTests {
 
     @Test
     fun `a crawler cannot use an action outside its repertoire`() {
-        val worm = Crawler(heroId, Faction.Monsters, Health.full(3), actions = listOf(Walk(Direction.North)))
+        val worm = Crawler(
+            heroId, Faction.Monsters, Health.full(3),
+            repertoire = Repertoire(Ability("Reptar", setOf(Tag.Movement), Walk(Direction.North))),
+        )
         val orc = Crawler(orcId, Faction.Adventurers, Health.full(5))
         val floor = Floor(
             tiles = room,
