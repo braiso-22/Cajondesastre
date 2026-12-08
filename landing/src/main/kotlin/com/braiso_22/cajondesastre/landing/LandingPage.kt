@@ -27,8 +27,29 @@ private val styles = """
     .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.25rem; padding: 2rem 0 4rem; }
     .feature { border: 1px solid color-mix(in srgb, CanvasText 15%, transparent); border-radius: .75rem; padding: 1.5rem; }
     .feature h3 { margin-top: 0; }
+    .pages { padding: 1rem 0 2rem; }
+    .pages h2 { margin: 0 0 1rem; }
+    .pages ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.25rem; }
+    .pages a {
+        display: block; height: 100%; padding: 1.5rem; border-radius: .75rem; color: inherit; text-decoration: none;
+        border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+        transition: border-color .15s, transform .15s;
+    }
+    .pages a:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .pages strong { display: block; font-size: 1.15rem; margin-bottom: .35rem; }
+    .pages code { font-size: .85rem; opacity: .6; }
+    .pages .description { display: block; margin-top: .5rem; opacity: .8; }
     footer { padding: 2rem 1.5rem; opacity: .6; font-size: .9rem; text-align: center; }
 """.trimIndent()
+
+/** Las demás páginas del sitio: se listan en el menú y en la sección "Páginas". */
+private data class Page(val name: String, val href: String, val description: String)
+
+private val pages = listOf(
+    Page("Cenital", "/game", "El juego: front en React sobre la lógica compartida en Kotlin."),
+    Page("Metronoventa", "/m90", "Réplica de metronoventa.com con intro de precinto animada."),
+    Page("API", "/api/hello", "Endpoint de prueba del servidor Ktor."),
+)
 
 private data class Feature(val title: String, val description: String)
 
@@ -50,15 +71,29 @@ internal fun HTML.landingPage() {
         header {
             span("logo") { +"Cajón de sastre" }
             nav {
-                a(href = "#features") { +"Características" }
-                a(href = "/api/hello") { +"API" }
+                pages.forEach { page -> a(href = page.href) { +page.name } }
             }
         }
         main {
             section("hero") {
                 h1 { +"Un poco de todo, bien ordenado" }
                 p { +"Proyecto Kotlin Multiplatform con servidor Ktor y aplicación web." }
-                a(href = "#features", classes = "button") { +"Descubrir" }
+                a(href = "#paginas", classes = "button") { +"Descubrir" }
+            }
+            section("pages") {
+                id = "paginas"
+                h2 { +"Páginas" }
+                ul {
+                    pages.forEach { page ->
+                        li {
+                            a(href = page.href) {
+                                strong { +page.name }
+                                code { +page.href }
+                                span("description") { +page.description }
+                            }
+                        }
+                    }
+                }
             }
             section("features") {
                 id = "features"
