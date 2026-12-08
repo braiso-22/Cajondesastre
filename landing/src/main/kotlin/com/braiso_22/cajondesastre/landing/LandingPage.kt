@@ -48,6 +48,7 @@ private data class Page(val name: String, val href: String, val description: Str
 private val pages = listOf(
     Page("Cenital", "/game", "El juego: front en React sobre la lógica compartida en Kotlin."),
     Page("Metronoventa", "/m90", "Réplica de metronoventa.com con intro de precinto animada."),
+    Page("Vanilla Atlas", "/vanilla-atlas", "Mod de Minecraft: una carpeta de mapas para la mano izquierda."),
     Page("API", "/api/hello", "Endpoint de prueba del servidor Ktor."),
 )
 

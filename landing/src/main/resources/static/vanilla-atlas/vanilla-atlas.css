@@ -1,0 +1,184 @@
+/* Vanilla Atlas: papel de mapa, tinta y un verde de bioma como acento. */
+:root {
+    color-scheme: light dark;
+    --paper: #f3ead3;
+    --paper-deep: #e6d7b0;
+    --ink: #3b2f22;
+    --ink-soft: #6b5a45;
+    --line: #c9b58a;
+    --accent: #4f7a3a;
+    --accent-ink: #fbf6e8;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --paper: #1f1b15;
+        --paper-deep: #2a241b;
+        --ink: #efe4c8;
+        --ink-soft: #b8a888;
+        --line: #4a3f2e;
+        --accent: #8bbf6a;
+        --accent-ink: #16130e;
+    }
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    line-height: 1.6;
+    background: var(--paper);
+    color: var(--ink);
+}
+
+a { color: inherit; }
+
+.topbar, main, footer {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding-left: 16px;
+    padding-right: 16px;
+}
+
+.topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 1.25rem;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: .95rem;
+}
+
+.topbar a { text-decoration: none; color: var(--ink-soft); }
+.topbar a:hover { color: var(--ink); }
+
+.hero { padding: 4rem 0 3rem; text-align: center; }
+
+.status {
+    display: inline-block;
+    margin: 0 0 1rem;
+    padding: .2rem .75rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: .85rem;
+    color: var(--ink-soft);
+}
+
+.hero h1 {
+    margin: 0 0 1rem;
+    font-size: clamp(2.5rem, 8vw, 4.5rem);
+    line-height: 1.05;
+    letter-spacing: -.01em;
+}
+
+.tagline {
+    max-width: 38rem;
+    margin: 0 auto 2rem;
+    font-size: 1.2rem;
+    color: var(--ink-soft);
+}
+
+.button {
+    display: inline-block;
+    padding: .8rem 1.6rem;
+    border-radius: .4rem;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.button:hover { filter: brightness(1.08); }
+
+/* Capturas: 16:9, con marco de mapa. Mientras no existen se ve un marcador. */
+.shot {
+    margin: 0;
+    aspect-ratio: 16 / 9;
+    border: 2px solid var(--line);
+    border-radius: .5rem;
+    overflow: hidden;
+    background: var(--paper-deep);
+}
+
+.shot img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    image-rendering: pixelated;
+}
+
+.hero-shot { margin-top: 3rem; }
+
+.shot-pending {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: .35rem;
+    height: 100%;
+    padding: 1rem;
+    text-align: center;
+    color: var(--ink-soft);
+    /* Cuadrícula de mapa */
+    background-image:
+        linear-gradient(var(--line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 32px 32px;
+    background-position: center;
+}
+
+.shot-pending > span {
+    background: var(--paper-deep);
+    padding: .1rem .5rem;
+    border-radius: .25rem;
+}
+
+.shot-pending-label {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: .8rem;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+}
+
+.mechanics { padding: 2rem 0 4rem; }
+
+.mechanics h2 {
+    margin: 0 0 2rem;
+    font-size: 2rem;
+    text-align: center;
+}
+
+.mechanic {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+    gap: 2rem;
+    align-items: center;
+    padding: 2rem 0;
+    border-top: 1px solid var(--line);
+}
+
+/* En las filas pares la captura va a la izquierda, pero sigue en la columna ancha. */
+.mechanic:nth-of-type(even) { grid-template-columns: 1.4fr 1fr; }
+.mechanic:nth-of-type(even) .mechanic-text { order: 2; }
+
+.mechanic h3 { margin: 0 0 .5rem; font-size: 1.4rem; }
+.mechanic p { margin: 0; color: var(--ink-soft); }
+
+@media (max-width: 720px) {
+    .hero { padding-top: 2.5rem; }
+    .mechanic, .mechanic:nth-of-type(even) { grid-template-columns: 1fr; gap: 1rem; }
+    .mechanic:nth-of-type(even) .mechanic-text { order: 0; }
+}
+
+footer {
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+    border-top: 1px solid var(--line);
+    text-align: center;
+    font-size: .9rem;
+    color: var(--ink-soft);
+}

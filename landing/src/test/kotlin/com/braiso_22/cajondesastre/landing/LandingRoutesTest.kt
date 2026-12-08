@@ -22,6 +22,23 @@ class LandingRoutesTest {
     }
 
     @Test
+    fun vanillaAtlasLinksToRepoAndServesItsCss() = testApplication {
+        routing { landingRoutes() }
+
+        val response = client.get("/vanilla-atlas")
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertTrue(response.contentType()!!.match(ContentType.Text.Html))
+        val body = response.bodyAsText()
+        assertTrue(body.contains("Vanilla Atlas"))
+        assertTrue(body.contains("href=\"$VANILLA_ATLAS_REPO\""))
+        val css = Regex("/static/vanilla-atlas/vanilla-atlas\\.css\\?v=[0-9a-f]+").find(body)?.value
+        assertNotNull(css, "Falta el enlace al CSS")
+        assertEquals(HttpStatusCode.OK, client.get(css).status)
+        // La landing la enlaza en el menú
+        assertTrue(client.get("/").bodyAsText().contains("href=\"/vanilla-atlas\""))
+    }
+
+    @Test
     fun m90ServesMetronoventaReplica() = testApplication {
         routing { landingRoutes() }
 

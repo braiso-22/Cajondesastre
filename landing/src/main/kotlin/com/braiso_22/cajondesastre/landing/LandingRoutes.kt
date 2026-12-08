@@ -17,5 +17,8 @@ fun Route.landingRoutes() {
     get("/m90") {
         call.respondHtml { m90Page() }
     }
+    get("/vanilla-atlas") {
+        call.respondHtml { vanillaAtlasPage() }
+    }
     staticResources(STATIC_PREFIX, STATIC_RESOURCES)
 }
