@@ -51,3 +51,38 @@ Investigado el 2026-12-08. Opciones para publicar el mismo mod en varios loaders
 en la mano izquierda y lógica de mapas), así que la parte específica de cada loader será
 mínima y no compensa añadir la dependencia de Architectury API. Si las diferencias entre
 loaders molestan, Architectury es la alternativa.
+
+## Presentación en la web
+
+Decidido el 2026-12-08: mostrar el mod en la página de Ktor con **vídeos**, no con el juego
+ejecutándose en el navegador.
+
+Descartado:
+- **Transmitir el cliente real al navegador** (HeadlessMC + pantalla virtual + WebRTC/noVNC):
+  dejaría jugar a gente que quizá no ha comprado Minecraft (probable choque con el EULA,
+  sin verificar) y cada visitante necesita su propia instancia con GPU.
+- **Clientes en el navegador tipo Eaglercraft:** código de Mojang descompilado, legalmente
+  dudoso, y no cargan mods modernos de Fabric ni NeoForge.
+
+Vídeos:
+- **Clips cortos en bucle, uno por mecánica** (5–15 s), cada uno junto a un texto:
+  1. Caminas y la carpeta en la mano izquierda cambia sola al mapa más cercano.
+  2. Metes mapas vacíos y se gastan para cubrir lo que exploras.
+  3. Ves la carpeta por dentro y gestionas los mapas.
+- **Grabación:** OBS sobre `runClient` (cuenta offline de desarrollo, sin login), HUD limpio
+  y semilla de mundo fija para que los clips sean coherentes.
+- **Formato:** MP4 (H.264), 720p–1080p, sin audio, comprimido con `ffmpeg`.
+
+En Ktor:
+- `<video autoplay muted loop playsinline poster="...">`: sin `muted` y `playsinline` no se
+  reproduce solo, sobre todo en móvil.
+- Servir los vídeos como recursos estáticos (como el CSS y el JS de `/m90`) e instalar el
+  plugin **`PartialContent`**: Safari pide los vídeos por trozos (peticiones Range) y sin él
+  no los reproduce o no se pueden adelantar.
+- Si un vídeo es largo o pesado, subirlo a YouTube e incrustarlo para no inflar el jar.
+
+Para más adelante:
+- **Demo 2D interactiva** en React servida por Ktor (como Cenital en `/game`): simular el
+  mecanismo en un canvas, con mapas de 128×128 colores generados desde un mundo real.
+- **Servidor público** al que se entra con Minecraft sin modificar (lógica en el servidor,
+  con Polymer o un resource pack) y la página mostrando la dirección y un mapa en vivo.
