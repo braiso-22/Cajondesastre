@@ -28,5 +28,26 @@ en la **mano izquierda** (offhand).
 - ¿Cómo se sacan o reordenan mapas de la carpeta? ¿Una GUI tipo bundle o shulker?
 - ¿Qué pasa en otras dimensiones (Nether, End)?
 - Receta: ¿cuero + mapa? ¿libro + mapa?
-- Loader y versión: ¿Fabric o NeoForge? ¿Qué versión de Minecraft?
+- Versión de Minecraft: ¿cuál, y cuántas a la vez?
 - ¿Se puede combinar con la mesa de cartografía (clonar la carpeta, bloquearla…)?
+
+## Loaders: Fabric y NeoForge a la vez
+
+Investigado el 2026-12-08. Opciones para publicar el mismo mod en varios loaders:
+
+- **[Architectury](https://docs.architectury.dev/api/):** plugin de Gradle (módulo
+  `common` + módulos `fabric` y `neoforge`) y una API común de eventos, registros y red.
+  Activo, con versiones para 26.2. Pega: el jugador tiene que instalar Architectury API.
+- **[MultiLoader-Template](https://github.com/jaredlll08/MultiLoader-Template):** la misma
+  estructura `common` + un módulo por loader, pero sin API intermedia; en cada loader se usa
+  su API propia. No añade dependencias para el jugador, a cambio de algo más de código.
+- **[Stonecutter](https://codeberg.org/stonecutter/template-multiloader):** mantiene varias
+  versiones de Minecraft desde el mismo código. Se combina con lo anterior
+  (p. ej. [Stonecraft](https://github.com/meza/Stonecraft) = Stonecutter + Architectury).
+- **[Sinytra Connector](https://modrinth.com/mod/connector):** lo instala el jugador para
+  cargar mods de Fabric en NeoForge. Sirve de parche, no como soporte oficial.
+
+**Inclinación:** MultiLoader-Template + Stonecutter. El mod es pequeño (un objeto, su render
+en la mano izquierda y lógica de mapas), así que la parte específica de cada loader será
+mínima y no compensa añadir la dependencia de Architectury API. Si las diferencias entre
+loaders molestan, Architectury es la alternativa.
