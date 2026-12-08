@@ -1,12 +1,12 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { Greeting } from './components/Greeting/Greeting.tsx';
+import { Cenital } from './components/Cenital/Cenital.tsx';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Failed to find the root element');
 
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
-    <Greeting />
+    <Cenital />
   </React.StrictMode>
 );

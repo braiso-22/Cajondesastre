@@ -11,11 +11,13 @@ kotlin {
         compilerOptions {
             target = "es2015"
             optIn.add("kotlin.js.ExperimentalJsExport")
+            freeCompilerArgs.add("-Xfull-value-classes")
         }
     }
     sourceSets {
         commonMain.dependencies {
             api(project(":core"))
+            implementation(project(":game"))
             // put your Multiplatform dependencies here
         }
         commonTest.dependencies {
