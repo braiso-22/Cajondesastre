@@ -1,7 +1,7 @@
 # Cenital game — diseño del dominio
 
 Dungeon crawler cenital por turnos. Cada nivel es un `Floor`: una rejilla de casillas (`Tile`) con crawlers encima.
-Este documento solo trata el **dominio**: la UI queda fuera por ahora.
+Este documento trata sobre todo el **dominio**. La capa de aplicación para la UI web está en la decisión 33.
 
 > **Estado del código**: el event sourcing (decisiones 11 a 15) está implementado, salvo el azar (no hay aleatoriedad todavía).
 > `Game.play` solo ejecuta la acción del jugador: los turnos de los monstruos esperan al orden de turnos y a la IA.
@@ -457,6 +457,214 @@ Fuera de alcance por ahora (decidido): **capacidades parametrizadas**. Cada `Abi
 concreta (`Walk(North)` y `Walk(East)` son dos habilidades). Que una habilidad genere las acciones posibles en el
 turno (`ability.options(turn)`, y `repertoire.options(turn)` para la IA y la UI) se decide cuando llegue la IA.
 
+### 33. El front habla con una capa de aplicación (`GameSession`), nunca con el dominio
+
+> Implementado como primera versión para tener algo visual. Revisable: es la propuesta de Claude, no una decisión cerrada.
+
+La UI web (React, `app/webApp`) no puede ni debe usar el dominio directamente: las value classes y las
+`sealed class` no se exportan a JS, y la UI no debe decidir reglas. Entre medias hay una **capa de aplicación** en
+`app/sharedLogic` (paquete `cenital`), que depende de `:game`:
+
+- **`GameSession`** (`@JsExport`): servicio de aplicación. Es lo único mutable: guarda el `Game` (inmutable) en curso.
+  Recibe **comandos** y devuelve siempre un `GameView`:
+  - `play(ability)`: juega una habilidad del repertorio del jugador **por nombre** (`repertoire.named`).
+  - `towards(direction)`: el caso de uso de las flechas. Si hay un enemigo en la casilla vecina y el jugador tiene un
+    ataque en esa dirección, ataca; si no, usa el movimiento en esa dirección. Es una regla de **interacción**
+    (cómo se traduce una tecla en una habilidad), no del dominio.
+  - `rewind(version)`, `undo()` (rebobinar al padre del nodo actual) y `restart()`.
+  - Si el dominio rechaza un comando (excepción de `turn.decide` o de `Game`), la partida no cambia y el motivo
+    va en `GameView.error`.
+- **`GameView`** y compañía (`TileView`, `CrawlerView`, `AbilityView`, `LogLineView`, `TreeNodeView`): read model
+  plano y exportable (`Int`, `String`, `Array`). Es una proyección del `Game`: el tablero, el log en texto y el árbol
+  de estados (decisión 14) aplanado en orden de recorrido.
+- **`Persona(name, kind)`**: cómo se presenta cada crawler (nombre y sprite). No es del dominio, que no tiene nombres:
+  lo aporta el **escenario**.
+- **`DemoScenario`**: un nivel escrito a mano en ASCII mientras no exista el generador (pendiente de decidir).
+
+La dirección de una habilidad (para colocar los botones y para `towards`) la deduce la capa de aplicación de la
+acción (`Walk(d)` o `Skill(Adjacent(d), _)`). Si aparecen habilidades sin dirección única, la UI las lista aparte.
+
+```mermaid
+flowchart LR
+    UI["React (app/webApp)"] -- "comandos: play, towards, rewind, undo, restart" --> S["GameSession (app/sharedLogic)"]
+    S -- "GameView (read model plano)" --> UI
+    S -- "game.play(action) / game.rewind(v)" --> G["Game (log de eventos)"]
+    G -- "Turn.decide" --> D["Dominio (:game)"]
+    SC["DemoScenario + Persona"] --> S
+```
+
+```mermaid
+sequenceDiagram
+    participant UI as React
+    participant S as GameSession
+    participant G as Game
+    participant T as Turn
+    UI->>S: towards("East")
+    S->>S: ¿enemigo al este y ataque al este? → «Tajo este», si no «Paso este»
+    S->>G: play(ability.action)
+    G->>T: decide(action)
+    T-->>G: eventos
+    G-->>S: nuevo Game (log + Played)
+    S-->>UI: GameView
+```
+
+Limitaciones conocidas de esta primera versión:
+
+- Los monstruos no actúan: `Game.play` solo juega el turno del jugador (propuesta en la decisión 34).
+- La victoria (`isWon`: no quedan monstruos) la calcula la vista; no es una regla del dominio.
+- El nombre de la habilidad en el log se busca por igualdad de acción en el repertorio inicial del jugador
+  (ver "Qué habilidad se usó, en el log" en pendientes).
+
+### 34. Turnos de los monstruos: ronda fija y un `Brain` que elige la acción (propuesta, sin implementar)
+
+> **Propuesta de Claude, pendiente de que se decida.** Cierra, si se acepta, "Orden de los turnos" (opción A) e
+> "IA de los monstruos" de la lista de pendientes. Nada de esto está en el código todavía.
+
+Hoy `Game.play` ejecuta solo `Turn(current, player).decide(action)`. El resto ya sirve para cualquier crawler:
+`Turn(floor, actor).decide(action)` comprueba que el actor está en el floor y que la acción está en su repertorio,
+sea quien sea. Lo que falta es **quién elige la acción** de los demás y **en qué orden** actúan.
+
+#### Orden de turnos: ronda fija (opción A)
+
+Una llamada a `play` es una **ronda** (decisión 14: "la acción del jugador más las respuestas de los monstruos hasta
+que le vuelve a tocar"):
+
+1. Actúa el jugador con la acción que ha elegido.
+2. Después actúa cada **otro crawler vivo al empezar la ronda**, en orden de `EntityId` ascendente. El orden por id
+   es determinista y no depende de dónde esté cada uno (el orden de un `Map<Position, _>` no es una regla del juego).
+3. Cada actor decide sobre el floor que han dejado los anteriores (como `inSequence`, decisión 11).
+4. Si un crawler ha muerto antes de que le toque, se salta.
+5. Si el jugador muere, la ronda se corta: no tiene sentido seguir y la partida ha terminado.
+
+Las opciones B (velocidad o energía) y C (`TurnOrder` inyectado) se dejan para cuando haya algo que lo pida:
+pasar de A a C es extraer este bucle a una estrategia, sin cambiar el resto.
+
+#### Quién elige: `Brain`
+
+```kotlin
+/** Elige la acción de un crawler que no controla el jugador. null = no hace nada este turno. */
+fun interface Brain {
+    fun choose(turn: Turn): Action?
+}
+```
+
+- **El `Crawler` sigue sin decidir nada** (decisión 5): el cerebro no está en el crawler, lo tiene `Game`.
+  `Game` ya sabe quién es el jugador; para cualquier otro id, pregunta al `Brain`.
+- **Un solo `Brain` para todos los monstruos**, inyectado en `Game` (`Game(initial, player, brain)`). La variedad
+  sale de los **datos**: un cactus no anda porque su repertorio no tiene movimientos, no porque tenga otra IA
+  (principio de variación por datos). Si algún día hace falta un comportamiento distinto por crawler, se pasa a
+  `brains: Map<EntityId, Brain>` con uno por defecto.
+- **Puro y determinista**: solo lee el `Turn`. Cuando haya azar, lo sacará de la semilla del estado (decisión 15).
+- **No rompe el replay**: el log guarda eventos, no comandos (decisión 12). Cargar una partida no vuelve a preguntar
+  al `Brain`, así que cambiar la IA no cambia partidas ya jugadas.
+- **Lo que elige pasa por `turn.decide`** como cualquier comando: una acción fuera del repertorio es un bug de la IA
+  y se rechaza igual que si la propusiera la UI.
+
+#### Primera IA: `Chaser` ("si puedo atacar, ataco; si no, me acerco")
+
+La IA no deduce la dirección de cada habilidad: **prueba** cada habilidad con `turn.decide(ability.action)`, que es
+puro, y mira los eventos que saldrían. Así funciona con cualquier acción (incluidas `Chain` y las que vengan) sin
+saber cómo está hecha por dentro.
+
+1. **Atacar**: de `repertoire.attacks`, en orden, la primera cuyos eventos tengan algún `Hit` a un crawler hostil y
+   ninguno a un aliado (hay fuego amigo, decisión 18).
+2. **Acercarse**: si no puede atacar, elige el objetivo: el hostil más cercano (distancia Manhattan, empate por id
+   menor). De `repertoire.movements`, la que deja al actor más cerca de ese objetivo, siempre que lo acerque de
+   verdad (un `Blocked` no acerca). Empate: la primera del repertorio.
+3. **Si no puede hacer ninguna de las dos**, devuelve `null` y no hace nada (el cactus sin nadie al lado).
+
+```mermaid
+flowchart TD
+    A["Chaser.choose(turn)"] --> B{"¿algún ataque da Hit<br/>a un hostil y a ningún aliado?"}
+    B -- sí --> C["ese ataque"]
+    B -- no --> D{"¿hay algún hostil en el floor?"}
+    D -- no --> N["null: no hace nada"]
+    D -- sí --> E["objetivo = hostil más cercano<br/>(Manhattan, empate por id)"]
+    E --> F{"¿algún movimiento acaba<br/>más cerca del objetivo?"}
+    F -- sí --> G["el que más acerca<br/>(empate: orden del repertorio)"]
+    F -- no --> N
+```
+
+Limitaciones conocidas, aceptadas para una primera versión:
+
+- **Sin búsqueda de caminos**: con distancia Manhattan, un monstruo con un muro delante se queda atascado.
+  Cuando moleste, se sustituye el paso 2 por un BFS sobre `canEnter`, sin cambiar la interfaz `Brain`.
+- **Sin visión ni activación**: todos los monstruos persiguen desde el primer turno, aunque estén en otra parte del
+  nivel. Cuándo "despierta" un monstruo (radio, línea de visión, entrar en su room, decisión 7) queda pendiente.
+- **No hacer nada no queda en el log**: si `choose` devuelve `null`, no hay entrada. Si la UI quiere mostrar
+  "el cactus espera", haría falta un evento informativo (como `Blocked`) o una entrada sin eventos.
+
+Cuando lleguen las capacidades parametrizadas (decisión 32), el `Chaser` dejará de recorrer `attacks` y `movements`
+y recorrerá `repertoire.options(turn)`: misma idea, más opciones.
+
+#### El log: `Played` pasa a guardar la ronda entera
+
+Hoy `Played(actor, action, events)` es una jugada de un solo actor. Con rondas, una entrada del log (una versión)
+sigue siendo una llamada a `play`, pero dentro hay varias jugadas:
+
+```kotlin
+data class Played(val moves: List<Move>) : LogEntry {
+    init { require(moves.isNotEmpty()) { "A round starts with the player's move" } }
+    val events: List<Event> get() = moves.flatMap { it.events }
+}
+
+/** La jugada de un actor dentro de una ronda. El actor y la acción son metadatos; los eventos, la verdad. */
+data class Move(val actor: EntityId, val action: Action, val events: List<Event>)
+```
+
+- La primera `Move` es siempre la del jugador.
+- `history()`, `tree()` y `replay` no cambian de idea: siguen usando `played.events` (ahora la concatenación de la
+  ronda). Una versión sigue siendo un nodo del árbol y no se rebobina a mitad de ronda (decisión 14).
+- Los eventos siguen siendo la fuente de verdad y el actor y la acción, solo etiquetas (decisión 13).
+
+```mermaid
+sequenceDiagram
+    participant S as GameSession
+    participant G as Game
+    participant T as Turn
+    participant B as Brain
+    S->>G: play(action del jugador)
+    G->>T: Turn(floor, jugador).decide(action)
+    T-->>G: eventos → floor'
+    loop cada otro crawler vivo al empezar la ronda, por id
+        alt sigue vivo y el jugador también
+            G->>B: choose(Turn(floor', id))
+            B-->>G: action o null
+            G->>T: Turn(floor', id).decide(action)
+            T-->>G: eventos → floor''
+        end
+    end
+    G-->>S: Game + Played([Move del jugador, Move del limo, ...])
+```
+
+#### Cambios en la capa de aplicación (`GameSession`)
+
+- **Log**: una línea por `Move`, no por `Played` ("Heroína: Tajo este", "Limo: Mordisco oeste"...).
+- **Nombre de la habilidad**: hoy se busca en el repertorio del jugador. Pasa a buscarse en el repertorio inicial del
+  **actor** de cada `Move` (sigue pendiente guardarlo en el log, ver pendientes).
+- **`wasHit`**: los golpes de toda la ronda, así también parpadea la heroína cuando la muerden.
+- **Árbol**: la etiqueta de un nodo es la acción del jugador (la primera `Move`).
+- `towards` y `play` no cambian: siguen eligiendo solo la acción del jugador. El resto de la ronda la hace `Game`.
+
+#### Pruebas que valdría la pena tener
+
+- Ronda: tras `play`, cada monstruo vivo ha actuado una vez y en orden de id.
+- Un monstruo que muere durante la acción del jugador no actúa.
+- Si un monstruo mata al jugador, los siguientes no actúan y `isOver()` es cierto.
+- `Chaser`: ataca si tiene un hostil al lado; no ataca si solo daría a un aliado; se acerca si no; el cactus sin nadie
+  al lado devuelve `null`.
+- `replay` de un log con rondas da el mismo estado sin llamar al `Brain` (por ejemplo, con un `Brain` que falla).
+
+Alternativas descartadas:
+
+- **IA dentro del `Crawler`** (`crawler.decide(...)`): contradice la decisión 5 y mezcla datos con comportamiento.
+- **Que la UI o `GameSession` muevan a los monstruos** (llamando a `play` por cada uno): la regla de turnos se iría
+  fuera del dominio, y cada monstruo crearía una versión propia, que se podría rebobinar a mitad de ronda
+  (lo descarta la decisión 14).
+- **Una entrada del log por actor**: el mismo problema; la versión dejaría de ser "un turno del jugador".
+- **Deducir la dirección de cada habilidad** (como hace hoy `GameSession` para las flechas): solo funciona con
+  `Walk` y `Skill(Adjacent)`. Probar la acción con `turn.decide` sirve para cualquiera.
+
 ## Diagrama actual
 
 ```mermaid
@@ -693,11 +901,12 @@ classDiagram
 - **Origen del daño (`Hit.attacker`)**: da por hecho que siempre ataca un crawler. Las trampas, los venenos al final
   del turno o el entorno no tienen atacante. Probablemente pase a ser una fuente (`source`: un crawler, una trampa,
   un estado...). Decidirlo antes de serializar partidas, porque cambiar la forma de un evento obliga a versionarlo (decisión 12).
-- **Orden de los turnos** dentro de un `play`:
+- **Orden de los turnos** dentro de un `play` (propuesta: A, en la decisión 34):
   - A. Ronda fija: jugador y luego cada monstruo vivo en orden.
   - B. Velocidad o energía.
   - C. Estrategia `TurnOrder` inyectada.
-- **IA de los monstruos**: cómo se elige la acción de un crawler que no controla el jugador.
+- **IA de los monstruos**: cómo se elige la acción de un crawler que no controla el jugador
+  (propuesta: `Brain` + `Chaser`, en la decisión 34). Queda abierto cuándo se activa un monstruo (visión, radio, room).
 - **Composición de acciones**: el resto del equivalente de `Move → Attempt → Effect / Condition / Number` del vídeo
   (precisión, combos, condiciones, números dinámicos). Hoy solo existen `Skill`, `Target` y `Effect`.
 - **Capacidades parametrizadas** (cuando llegue la IA): hoy cada `Ability` guarda una acción concreta
