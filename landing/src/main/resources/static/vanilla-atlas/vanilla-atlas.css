@@ -53,6 +53,11 @@ a { color: inherit; }
 .topbar a { text-decoration: none; color: var(--ink-soft); }
 .topbar a:hover { color: var(--ink); }
 
+.topbar-end { display: flex; align-items: center; gap: 1.25rem; }
+
+.lang-switch { display: flex; gap: .5rem; }
+.lang-switch .current { color: var(--ink); font-weight: 600; }
+
 .hero { padding: 4rem 0 3rem; text-align: center; }
 
 .status {
@@ -93,7 +98,7 @@ a { color: inherit; }
 
 .button:hover { filter: brightness(1.08); }
 
-/* Capturas: 16:9, con marco de mapa. Mientras no existen se ve un marcador. */
+/* Clips: 16:9, con marco de mapa. */
 .shot {
     margin: 0;
     aspect-ratio: 16 / 9;
@@ -103,7 +108,7 @@ a { color: inherit; }
     background: var(--paper-deep);
 }
 
-.shot img {
+.shot video {
     display: block;
     width: 100%;
     height: 100%;
@@ -112,37 +117,6 @@ a { color: inherit; }
 }
 
 .hero-shot { margin-top: 3rem; }
-
-.shot-pending {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    gap: .35rem;
-    height: 100%;
-    padding: 1rem;
-    text-align: center;
-    color: var(--ink-soft);
-    /* Cuadrícula de mapa */
-    background-image:
-        linear-gradient(var(--line) 1px, transparent 1px),
-        linear-gradient(90deg, var(--line) 1px, transparent 1px);
-    background-size: 32px 32px;
-    background-position: center;
-}
-
-.shot-pending > span {
-    background: var(--paper-deep);
-    padding: .1rem .5rem;
-    border-radius: .25rem;
-}
-
-.shot-pending-label {
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    font-size: .8rem;
-    text-transform: uppercase;
-    letter-spacing: .08em;
-}
 
 .mechanics { padding: 2rem 0 4rem; }
 
@@ -173,6 +147,16 @@ a { color: inherit; }
     .mechanic, .mechanic:nth-of-type(even) { grid-template-columns: 1fr; gap: 1rem; }
     .mechanic:nth-of-type(even) .mechanic-text { order: 0; }
 }
+
+.principle {
+    max-width: 38rem;
+    margin: 0 auto;
+    padding: 0 0 4rem;
+    text-align: center;
+}
+
+.principle h2 { margin: 0 0 .75rem; font-size: 1.6rem; }
+.principle p { margin: 0; color: var(--ink-soft); }
 
 footer {
     padding-top: 2rem;

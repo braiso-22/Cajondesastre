@@ -40,56 +40,106 @@ private val styles = """
     .pages code { font-size: .85rem; opacity: .6; }
     .pages .description { display: block; margin-top: .5rem; opacity: .8; }
     footer { padding: 2rem 1.5rem; opacity: .6; font-size: .9rem; text-align: center; }
+    .lang-switch { margin-left: 1.25rem; display: inline-flex; gap: .5rem; font-size: .9rem; }
+    header nav .lang-switch a { margin-left: 0; }
+    .lang-switch .current { font-weight: 700; }
 """.trimIndent()
 
-/** Las demás páginas del sitio: se listan en el menú y en la sección "Páginas". */
-private data class Page(val name: String, val href: String, val description: String)
+/** Ruta de la landing dentro de cada idioma: `/es`, `/en`. */
+internal const val LANDING_PAGE = ""
 
-private val pages = listOf(
-    Page("Cenital", "/game", "El juego: front en React sobre la lógica compartida en Kotlin."),
-    Page("Metronoventa", "/m90", "Réplica de metronoventa.com con intro de precinto animada."),
-    Page("Vanilla Atlas", "/vanilla-atlas", "Mod de Minecraft: una carpeta de mapas para la mano izquierda."),
-    Page("API", "/api/hello", "Endpoint de prueba del servidor Ktor."),
+/**
+ * Las demás páginas del sitio: se listan en el menú y en la sección "Páginas".
+ * Si [translated], [path] no lleva idioma y el enlace se hace al del idioma actual.
+ */
+private class Page(val name: String, val path: String, val description: String, val translated: Boolean = false) {
+    fun href(lang: Lang) = if (translated) lang.path(path) else path
+}
+
+private class Feature(val title: String, val description: String)
+
+private class LandingTexts(
+    val tagline: String,
+    val intro: String,
+    val discover: String,
+    val pagesTitle: String,
+    val pagesAnchor: String,
+    val pages: List<Page>,
+    val features: List<Feature>,
 )
 
-private data class Feature(val title: String, val description: String)
-
-private val features = listOf(
-    Feature("Kotlin Multiplatform", "Lógica compartida entre servidor y web desde un único código base."),
-    Feature("Servidor Ktor", "Backend ligero y asíncrono, con la API bajo el prefijo /api."),
-    Feature("HTML tipado", "Esta página se genera en el servidor con kotlinx-html, sin plantillas."),
+private val landingTexts = Translated(
+    es = LandingTexts(
+        tagline = "Un poco de todo, bien ordenado",
+        intro = "Proyecto Kotlin Multiplatform con servidor Ktor y aplicación web.",
+        discover = "Descubrir",
+        pagesTitle = "Páginas",
+        pagesAnchor = "paginas",
+        pages = listOf(
+            Page("Cenital", "/game", "El juego: front en React sobre la lógica compartida en Kotlin."),
+            Page("Metronoventa", "/m90", "Réplica de metronoventa.com con intro de precinto animada."),
+            Page("Vanilla Atlas", VANILLA_ATLAS_PAGE, "Mod de Minecraft: una carpeta de mapas para la mano izquierda.", translated = true),
+            Page("API", "/api/hello", "Endpoint de prueba del servidor Ktor."),
+        ),
+        features = listOf(
+            Feature("Kotlin Multiplatform", "Lógica compartida entre servidor y web desde un único código base."),
+            Feature("Servidor Ktor", "Backend ligero y asíncrono, con la API bajo el prefijo /api."),
+            Feature("HTML tipado", "Esta página se genera en el servidor con kotlinx-html, sin plantillas."),
+        ),
+    ),
+    en = LandingTexts(
+        tagline = "A bit of everything, neatly arranged",
+        intro = "A Kotlin Multiplatform project with a Ktor server and a web app.",
+        discover = "Explore",
+        pagesTitle = "Pages",
+        pagesAnchor = "pages",
+        pages = listOf(
+            Page("Cenital", "/game", "The game: a React front end on top of the shared Kotlin logic."),
+            Page("Metronoventa", "/m90", "A replica of metronoventa.com with an animated tape intro (in Spanish)."),
+            Page("Vanilla Atlas", VANILLA_ATLAS_PAGE, "Minecraft mod: a map folder for your off-hand.", translated = true),
+            Page("API", "/api/hello", "Test endpoint of the Ktor server."),
+        ),
+        features = listOf(
+            Feature("Kotlin Multiplatform", "Logic shared between server and web from a single codebase."),
+            Feature("Ktor server", "A light, asynchronous back end, with the API under the /api prefix."),
+            Feature("Typed HTML", "This page is generated on the server with kotlinx-html, no templates."),
+        ),
+    ),
 )
 
-internal fun HTML.landingPage() {
-    lang = "es"
+internal fun HTML.landingPage(lang: Lang) {
+    val t = landingTexts[lang]
+    this.lang = lang.code
     head {
         meta(charset = "utf-8")
         meta(name = "viewport", content = "width=device-width, initial-scale=1")
         title("Cajón de sastre")
+        alternateLangs(LANDING_PAGE)
         style { unsafe { raw(styles) } }
     }
     body {
         header {
             span("logo") { +"Cajón de sastre" }
             nav {
-                pages.forEach { page -> a(href = page.href) { +page.name } }
+                t.pages.forEach { page -> a(href = page.href(lang)) { +page.name } }
+                langSwitch(lang, LANDING_PAGE)
             }
         }
         main {
             section("hero") {
-                h1 { +"Un poco de todo, bien ordenado" }
-                p { +"Proyecto Kotlin Multiplatform con servidor Ktor y aplicación web." }
-                a(href = "#paginas", classes = "button") { +"Descubrir" }
+                h1 { +t.tagline }
+                p { +t.intro }
+                a(href = "#${t.pagesAnchor}", classes = "button") { +t.discover }
             }
             section("pages") {
-                id = "paginas"
-                h2 { +"Páginas" }
+                id = t.pagesAnchor
+                h2 { +t.pagesTitle }
                 ul {
-                    pages.forEach { page ->
+                    t.pages.forEach { page ->
                         li {
-                            a(href = page.href) {
+                            a(href = page.href(lang)) {
                                 strong { +page.name }
-                                code { +page.href }
+                                code { +page.href(lang) }
                                 span("description") { +page.description }
                             }
                         }
@@ -98,7 +148,7 @@ internal fun HTML.landingPage() {
             }
             section("features") {
                 id = "features"
-                features.forEach { feature ->
+                t.features.forEach { feature ->
                     article("feature") {
                         h3 { +feature.title }
                         p { +feature.description }
