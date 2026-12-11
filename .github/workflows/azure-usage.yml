@@ -1,0 +1,105 @@
+name: Uso gratuito de Azure
+
+# Cada día calcula cuánto lleva consumido la Container App del mes en curso frente a la
+# cuota gratuita mensual de Azure Container Apps (180.000 vCPU·s y 360.000 GiB·s por
+# suscripción) y abre un issue si pasa del umbral. Los presupuestos de Azure no sirven
+# para esto: miden coste y el coste es 0 € hasta agotar el 100 % de lo gratuito.
+
+on:
+  schedule:
+    - cron: "0 7 * * *"   # todos los días a las 07:00 UTC
+  workflow_dispatch:
+    inputs:
+      threshold:
+        description: "Umbral en % para abrir el issue"
+        default: "70"
+
+permissions:
+  id-token: write   # OIDC: login en Azure sin contraseñas
+  contents: read
+  issues: write
+
+env:
+  CONTAINERAPP_NAME: cajondesastre
+  CONTAINERAPP_RG: pruebas
+  FREE_VCPU_SECONDS: "180000"
+  FREE_GIB_SECONDS: "360000"
+  THRESHOLD: ${{ inputs.threshold || '70' }}
+
+jobs:
+  check:
+    if: vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Login en Azure (OIDC)
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Calcular el uso del mes
+        id: usage
+        run: |
+          APP=$(az containerapp show -n "$CONTAINERAPP_NAME" -g "$CONTAINERAPP_RG" -o json)
+          echo "$APP" > app.json
+          START=$(date -u +%Y-%m-01T00:00:00Z)
+          END=$(date -u +%Y-%m-%dT%H:%M:00Z)
+          # Media de réplicas cada 5 minutos: réplica·s = media × 300
+          az monitor metrics list --resource "$(jq -r .id app.json)" \
+            --metric Replicas --aggregation Average --interval PT5M \
+            --start-time "$START" --end-time "$END" -o json > metrics.json
+
+          python3 - <<'EOF'
+          import json, os
+          app = json.load(open("app.json"))
+          res = app["properties"]["template"]["containers"][0]["resources"]
+          cpu = float(res["cpu"])
+          mem = float(res["memory"].rstrip("Gi"))
+          series = json.load(open("metrics.json"))["value"][0]["timeseries"]
+          points = series[0]["data"] if series else []
+          replica_s = sum((p.get("average") or 0) * 300 for p in points)
+          # Cuenta todo como tiempo activo (tarifa activa): estimación por arriba
+          vcpu_s, gib_s = replica_s * cpu, replica_s * mem
+          pct_cpu = 100 * vcpu_s / float(os.environ["FREE_VCPU_SECONDS"])
+          pct_mem = 100 * gib_s / float(os.environ["FREE_GIB_SECONDS"])
+          pct = max(pct_cpu, pct_mem)
+          summary = (
+              f"| | Usado | Gratis al mes | % |\n|---|---|---|---|\n"
+              f"| vCPU·s | {vcpu_s:,.0f} | {int(os.environ['FREE_VCPU_SECONDS']):,} | {pct_cpu:.1f} % |\n"
+              f"| GiB·s | {gib_s:,.0f} | {int(os.environ['FREE_GIB_SECONDS']):,} | {pct_mem:.1f} % |\n\n"
+              f"Horas con réplica activa: {replica_s / 3600:.1f} h "
+              f"(app con {cpu:g} vCPU y {mem:g} GiB).\n"
+          )
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"## Uso gratuito de Azure este mes: {pct:.1f} %\n\n{summary}")
+          with open("summary.md", "w") as f:
+              f.write(summary)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"pct={pct:.1f}\n")
+          EOF
+
+      - name: Abrir issue si pasa del umbral
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PCT: ${{ steps.usage.outputs.pct }}
+        run: |
+          if ! awk -v p="$PCT" -v t="$THRESHOLD" 'BEGIN { exit !(p >= t) }'; then
+            echo "Uso $PCT % < $THRESHOLD %: nada que avisar"; exit 0
+          fi
+          TITLE="Azure: uso gratuito de $(date -u +%Y-%m) por encima del $THRESHOLD %"
+          # Un solo issue por mes y umbral
+          if gh issue list --state all --search "in:title \"$TITLE\"" --json title -q '.[].title' | grep -qxF "$TITLE"; then
+            echo "Ya existe el issue \"$TITLE\""; exit 0
+          fi
+          {
+            echo "La Container App \`$CONTAINERAPP_NAME\` lleva el **$PCT %** de la cuota gratuita mensual de Azure Container Apps."
+            echo
+            cat summary.md
+            echo
+            echo "La cuota se renueva el día 1 de cada mes. Al pasar del 100 % se cobra el exceso a la tarjeta."
+            echo
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > body.md
+          gh issue create --title "$TITLE" --body-file body.md
