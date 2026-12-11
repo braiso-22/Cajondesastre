@@ -479,7 +479,7 @@ La UI web (React, `app/webApp`) no puede ni debe usar el dominio directamente: l
   de estados (decisión 14) aplanado en orden de recorrido.
 - **`Persona(name, kind)`**: cómo se presenta cada crawler (nombre y sprite). No es del dominio, que no tiene nombres:
   lo aporta el **escenario**.
-- **`DemoScenario`**: un nivel escrito a mano en ASCII mientras no exista el generador (pendiente de decidir).
+- **`DemoScenario`**: un nivel escrito a mano en ASCII mientras no exista el generador (propuesta en la decisión 35).
 
 La dirección de una habilidad (para colocar los botones y para `towards`) la deduce la capa de aplicación de la
 acción (`Walk(d)` o `Skill(Adjacent(d), _)`). Si aparecen habilidades sin dirección única, la UI las lista aparte.
@@ -664,6 +664,175 @@ Alternativas descartadas:
 - **Una entrada del log por actor**: el mismo problema; la versión dejaría de ser "un turno del jugador".
 - **Deducir la dirección de cada habilidad** (como hace hoy `GameSession` para las flechas): solo funciona con
   `Walk` y `Skill(Adjacent)`. Probar la acción con `turn.decide` sirve para cualquiera.
+
+### 35. Preparar la partida: mapa y ajustes configurables, o todo generado desde una semilla (propuesta, sin implementar)
+
+> **Propuesta de Claude, pendiente de que se decida.** Si se acepta, cierra la primera versión de
+> "Generación del nivel" de la lista de pendientes. Nada de esto está en el código todavía.
+>
+> Supuestos que hay que confirmar (la petición no los concretaba):
+> - **"Ajustes iniciales"**: la vida de la heroína y, por cada tipo de monstruo, cuántos hay y con cuánta vida.
+>   Los repertorios no se configuran (se eligen por tipo de crawler, como hoy).
+> - **"Mapa configurable"**: se edita como texto ASCII con la leyenda que ya usa `DemoScenario`.
+> - **"Todo random"**: la semilla decide el mapa, dónde aparece cada crawler y cuántos monstruos hay dentro de
+>   unos rangos. La vida sigue siendo un ajuste (no se sortea).
+
+Hoy `GameSession` arranca siempre con `DemoScenario.create()`: un nivel fijo escrito a mano. La página `/game` pasa a
+tener **dos fases**: primero se prepara la partida y después se juega.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Preparando
+    Preparando --> Preparando: editar mapa o ajustes / cambiar semilla → vista previa
+    Preparando --> Jugando: Empezar (el mapa es válido)
+    Jugando --> Jugando: jugar / rebobinar / reiniciar (mismo mapa)
+    Jugando --> Preparando: Nueva partida
+```
+
+#### Dos formas de preparar el mapa, y una sola forma de empezar
+
+- **A mano**: un editor de texto con el mapa en ASCII (`#` muro, `.` suelo, `+` puerta, `L` puerta cerrada con llave,
+  `@` heroína, `s` limo, `c` cactus) y una vista previa que se actualiza al escribir.
+- **Aleatorio**: un campo **semilla** y los parámetros del generador. "Generar" crea el mapa; con la misma semilla
+  y los mismos parámetros sale siempre el mismo mapa. Si la semilla se deja vacía, la página elige una y **la
+  muestra**, para poder repetir o compartir ese mapa.
+- **Lo generado se puede retocar**: el generador escribe su resultado en el mismo editor ASCII. Así solo hay una forma
+  de empezar (un mapa ASCII y unos ajustes) y se puede, por ejemplo, generar con una semilla y quitar un monstruo a mano.
+  Si se edita, la semilla se muestra como "semilla 1234 (modificado)": ya no basta para reproducir el mapa.
+
+```mermaid
+flowchart LR
+    subgraph Página de preparación
+        M["Editor ASCII"]
+        S["Semilla + parámetros"]
+        A["Ajustes: vida de la heroína,<br/>vida por tipo de monstruo"]
+    end
+    S -- "Generar" --> G["LevelGenerator<br/>(puro, determinista)"]
+    G -- "mapa ASCII" --> M
+    M --> P["ScenarioParser"]
+    A --> P
+    P -- "errores (línea, columna)" --> M
+    P -- "Scenario(floor, player, personas)" --> GA["Game(initial = floor, player)"]
+```
+
+#### Piezas nuevas
+
+- **`Bestiary`** (capa de aplicación, `cenital`): por cada carácter, la plantilla de un tipo de crawler: `Persona`
+  (nombre y sprite), facción, repertorio y vida por defecto. Sale de lo que hoy está repartido en `DemoScenario`
+  (`hero`, `slime`, `cactus`). Añadir un monstruo es añadir una entrada, no código (variación por datos).
+- **`ScenarioParser`** (capa de aplicación): `parse(map: String, settings: Settings): Result` con un `Scenario` o una
+  lista de errores con línea y columna. Es lo que hoy hace `DemoScenario.create()`, pero con mapa y ajustes de entrada.
+  Errores que detecta:
+  - un carácter que no está en la leyenda;
+  - ninguna `@` o más de una;
+  - un mapa vacío.
+
+  Las reglas que ya son invariantes del dominio (crawler sobre casilla transitable, ids únicos) las sigue validando
+  el `Floor` (decisión 9). El parser no las repite, solo traduce el error a línea y columna.
+  Las filas de distinto largo se rellenan con muro: no es un error.
+- **`Settings`**: `playerHealth` y, por tipo de monstruo, su vida. En modo aleatorio también cuántos de cada tipo.
+- **`LevelGenerator`** (paquete `generation` de `:game`, fuera del dominio): `generate(layout: FloorLayout, seed: Long):
+  String`. Devuelve el mapa ASCII con los crawlers colocados. Es el consumidor de `FloorLayout` que ya preveían las
+  decisiones 7 y 9. Depende del dominio solo para usar sus nombres (`Position`, `Direction`); el dominio no sabe que existe.
+- **`FloorLayout`** deja de estar vacío: `roomsX`, `roomsY`, `roomSize`, `extraDoors` (probabilidad de abrir
+  puertas que no hacen falta para conectar), `lockedDoors` y, por tipo de monstruo, un rango de cuántos hay
+  (`slimes = 1..3`, `cacti = 0..2`). Son parámetros de diseño: no los valida el dominio (decisión 9).
+
+#### Primer algoritmo del generador
+
+Es el de la decisión 7, la rejilla de rooms:
+
+1. Rejilla de `roomsX × roomsY` rooms de `roomSize × roomSize`, separadas por un muro compartido.
+2. **Conectar todas las rooms**: un árbol de expansión aleatorio (DFS desde una room al azar). Cada arista del árbol
+   es una puerta abierta en un punto al azar del muro compartido. Así, **todo el nivel es alcanzable**.
+3. **Puertas extra**: cada par de rooms vecinas que no quedó conectado recibe una puerta con probabilidad `extraDoors`.
+   Solo estas puertas extra pueden salir **cerradas con llave** (`lockedDoors`). Como las llaves no existen todavía
+   (decisión 30), una puerta cerrada en el árbol podría dejar rooms inalcanzables.
+4. **Heroína**: en una casilla al azar de una room al azar.
+5. **Monstruos**: el número de cada tipo, sorteado dentro de su rango, en casillas libres al azar de las **otras**
+   rooms, para que la partida no empiece con un monstruo pegado.
+
+Todo el azar sale de un único `Random(seed)` local a `generate`, recorrido en un orden fijo. Si el `FloorLayout`
+pide más monstruos de los que caben, el generador coloca los que puede y lo avisa (no es un error del dominio).
+
+#### La semilla
+
+- **Una semilla de texto**: en la UI es un `String`. Si es un número, se usa tal cual; si no ("patata"), se convierte
+  a `Long` con un hash estable (no `String.hashCode`, que no está garantizado entre plataformas). Además, `Long` no se
+  exporta bien a JS, así que la frontera con la UI usa `String` de todas formas.
+- **Misma semilla + mismos parámetros + misma versión del generador = mismo mapa.** Si el algoritmo cambia, la misma
+  semilla dará otro mapa. Es aceptable: **las partidas guardadas no dependen de la semilla**, porque `Game` guarda el
+  `Floor` inicial (`Game.initial`) y el log de eventos (decisión 12), no cómo se generó.
+- **Relación con el azar de la partida (decisión 15)**: cuando haya azar en el juego, su semilla inicial se puede
+  derivar de esta misma (`Random(seed)` → primera tirada para el estado del floor). Así una semilla describe la
+  partida entera. Hasta entonces, la semilla solo afecta a la generación.
+- **Compartir**: la página pone la semilla y los parámetros en la URL (`/game?seed=patata&rooms=3x3`). Abrir el
+  enlace lleva a la preparación con ese mapa ya generado.
+
+#### Cambios en la capa de aplicación (`GameSession`)
+
+Siguen siendo tipos planos y exportables (decisión 33):
+
+- **`SetupForm`** (`@JsExport`): lo que edita la página: `mode` (`"manual"` o `"random"`), `seed: String`, `map: String`,
+  `playerHealth: Int`, y por tipo de monstruo `MonsterSettingView(char, name, health, min, max)`, más los parámetros
+  del `FloorLayout`.
+- **Comandos nuevos**:
+  - `defaultSetup(): SetupForm`: el formulario inicial (el mapa del `DemoScenario` actual, para no perderlo).
+  - `generate(form): SetupForm`: rellena `map` (y `seed`, si estaba vacía) con el generador.
+  - `preview(form): SetupPreview`: tablero (`TileView`/`CrawlerView`, los mismos que en la partida) y errores con
+    línea y columna. Sirve para la vista previa en vivo.
+  - `start(form): GameView`: crea el `Game` con el `Scenario` del parser. Si hay errores, no empieza y los devuelve.
+- `restart()` vuelve a empezar **con el mismo setup** (mismo mapa). "Nueva partida" vuelve a la preparación con el
+  último formulario, para retocarlo.
+- `DemoScenario` deja de ser la fuente del nivel: queda como el mapa por defecto de `defaultSetup()`.
+
+```mermaid
+sequenceDiagram
+    participant UI as React (preparación)
+    participant S as GameSession
+    participant LG as LevelGenerator
+    participant P as ScenarioParser
+    UI->>S: defaultSetup()
+    S-->>UI: SetupForm (mapa demo)
+    UI->>S: generate(form con seed "patata")
+    S->>LG: generate(layout, hash("patata"))
+    LG-->>S: mapa ASCII
+    S-->>UI: SetupForm (map relleno)
+    UI->>S: preview(form)
+    S->>P: parse(map, settings)
+    P-->>S: Scenario o errores
+    S-->>UI: SetupPreview (tablero + errores)
+    UI->>S: start(form)
+    S-->>UI: GameView (a jugar)
+```
+
+#### Fuera de alcance (por ahora)
+
+- Configurar el repertorio de cada crawler desde la página.
+- Editar el mapa pintando con el ratón: el ASCII es suficiente para empezar y la vista previa ayuda.
+- Guardar setups (`localStorage`) más allá de la URL.
+- Generadores con otras formas (cuevas, rooms de tamaño variable): `LevelGenerator` puede ser una interfaz cuando
+  haya un segundo algoritmo.
+
+#### Pruebas que valdría la pena tener
+
+- Generador: la misma semilla y el mismo layout dan el mismo mapa; semillas distintas, normalmente mapas distintos.
+- Generador: desde la heroína se llega a todas las rooms sin cruzar puertas cerradas (BFS sobre `canEnter`).
+- Generador: ningún monstruo empieza en la room de la heroína; el número de cada tipo está en su rango.
+- Parser: errores con línea y columna correctas (carácter desconocido, sin `@`, dos `@`).
+- Parser: el mapa del `DemoScenario` da el mismo `Floor` que hoy.
+- `GameSession.start` con errores no cambia la partida en curso.
+- `restart()` vuelve al mismo mapa del último `start`.
+
+Alternativas descartadas:
+
+- **Que el generador devuelva directamente un `Floor`**: más corto, pero entonces lo generado no se podría retocar
+  y habría dos caminos para empezar una partida. El ASCII es el formato de intercambio entre los dos modos.
+- **Generar dentro del dominio** (`Floor.random(seed)`): las rooms y los parámetros de diseño son del generador,
+  no del dominio (decisiones 7 y 9).
+- **Un `Random` global o sin semilla**: no se podría repetir ni compartir un mapa (va contra la decisión 15).
+- **Guardar la semilla en lugar del `Floor` inicial**: haría que las partidas guardadas dependieran de la versión del
+  generador (el mismo problema que guardar comandos, decisión 12).
 
 ## Diagrama actual
 
@@ -917,5 +1086,6 @@ classDiagram
 - **Serialización del log**: formato de eventos y comandos para guardar partidas, y cómo se versionan.
 - **Forma del árbol** (`StateTree`): qué necesita la UI (nodos, rama activa, etiquetas por versión).
 - **Rooms en las reglas**: cuándo hacen falta y si se derivan o se etiquetan (decisión 7).
-- **Generación del nivel**: rejilla de rooms, puertas, llaves, y la forma de `FloorLayout`.
+- **Generación del nivel**: rejilla de rooms, puertas, llaves, y la forma de `FloorLayout`
+  (propuesta de primera versión, con semilla y preparación de la partida, en la decisión 35). Las llaves siguen pendientes.
 - **Objetos sobre el terreno** (llaves, cofres...): irían en otro mapa del floor, no en `Tile`.
