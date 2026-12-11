@@ -30,5 +30,6 @@ dependencyResolutionManagement {
 include(":app:sharedLogic")
 include(":core")
 include(":game")
+include(":music")
 include(":landing")
 include(":server")
