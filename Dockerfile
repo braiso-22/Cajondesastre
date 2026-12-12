@@ -18,6 +18,7 @@ RUN chmod +x gradlew && ./gradlew --version --no-daemon
 # Código fuente de los módulos (app/sharedLogic y app/webApp: el front se empaqueta en el JAR)
 COPY core ./core
 COPY game ./game
+COPY music ./music
 COPY landing ./landing
 COPY server ./server
 COPY app ./app
