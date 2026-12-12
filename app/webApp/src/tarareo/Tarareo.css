@@ -1,0 +1,485 @@
+:root {
+  --bg: #15131a;
+  --panel: #1e1b25;
+  --panel-2: #262230;
+  --line: #2f2a39;
+  --text: #e8e3d9;
+  --muted: #8f8799;
+  --accent: #e2b55a;
+  --good: #7fc28a;
+  --bad: #e0705f;
+  --note: #5fb39a;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.tarareo {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 20px 24px 40px;
+  box-sizing: border-box;
+}
+
+.tarareo.loading {
+  color: var(--muted);
+  padding-top: 80px;
+  text-align: center;
+}
+
+.tarareo button,
+.tarareo select,
+.tarareo input {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 9px;
+}
+
+.tarareo button {
+  cursor: pointer;
+}
+
+.tarareo button:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+.tarareo button:disabled,
+.tarareo select:disabled,
+.tarareo input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Cabecera */
+
+.tarareo-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.tarareo-header h1 {
+  margin: 0;
+  color: var(--accent);
+  font-size: 28px;
+}
+
+.tarareo-header p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.exports {
+  display: flex;
+  gap: 8px;
+}
+
+/* Barra de la canción */
+
+.songbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.songbar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.songbar input[type="number"] {
+  width: 64px;
+}
+
+.songbar-group {
+  display: flex;
+  gap: 4px;
+}
+
+.songbar .play {
+  background: var(--accent);
+  color: #1a1610;
+  border-color: var(--accent);
+  font-weight: 600;
+  min-width: 128px;
+}
+
+.message {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #3a2320;
+  border: 1px solid var(--bad);
+  cursor: pointer;
+}
+
+.message span {
+  float: right;
+  color: var(--muted);
+}
+
+/* Disposición */
+
+.tarareo-main {
+  display: grid;
+  grid-template-columns: 330px 1fr;
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+
+.editor {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.empty {
+  padding: 60px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+}
+
+/* Pistas */
+
+.tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.track {
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.track.active {
+  border-color: var(--accent);
+}
+
+.track-head {
+  display: flex;
+  gap: 6px;
+}
+
+.track-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.track-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  cursor: default;
+}
+
+.track-controls input[type="range"] {
+  width: 70px;
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.track-info {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.tarareo .record {
+  color: var(--bad);
+}
+
+.tarareo .toggle.on {
+  background: var(--accent);
+  color: #1a1610;
+  border-color: var(--accent);
+}
+
+.tarareo .danger:hover:not(:disabled) {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.add-track {
+  border-style: dashed !important;
+}
+
+.latency {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.latency input {
+  width: 64px;
+}
+
+.tip {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Piano roll */
+
+.roll {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.roll-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+
+.roll-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.roll-toolbar .hint {
+  margin-left: auto;
+}
+
+.roll-scroll {
+  display: flex;
+  height: 360px;
+  overflow: auto;
+  position: relative;
+}
+
+.roll-keys {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+}
+
+.roll-key {
+  box-sizing: border-box;
+  font-size: 9px;
+  line-height: 14px;
+  padding-left: 4px;
+  border-bottom: 1px solid #0003;
+  cursor: pointer;
+  user-select: none;
+}
+
+.roll-key.white {
+  background: #d8d2c6;
+  color: #444;
+}
+
+.roll-key.black {
+  background: #2a2630;
+}
+
+.roll-grid {
+  flex: none;
+  display: block;
+  user-select: none;
+  touch-action: none;
+}
+
+.roll-row {
+  fill: #1b1821;
+}
+
+.roll-row.black {
+  fill: #17151c;
+}
+
+.roll-row.in-scale {
+  fill: #221f2a;
+}
+
+.roll-line {
+  stroke: #2a2633;
+}
+
+.roll-line.beat {
+  stroke: #3a3445;
+}
+
+.roll-line.measure {
+  stroke: #5a5268;
+}
+
+.roll-measure-number {
+  fill: var(--muted);
+  font-size: 10px;
+  pointer-events: none;
+}
+
+.roll-note {
+  fill: var(--note);
+  stroke: #0005;
+  cursor: grab;
+}
+
+.roll-note.out-of-scale {
+  fill: #c98f5a;
+}
+
+.roll-note.selected {
+  fill: var(--accent);
+  stroke: #fff;
+}
+
+.roll-playhead {
+  stroke: var(--bad);
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+/* Pentagrama */
+
+.staff {
+  background: #f6f3ec;
+  border-radius: 10px;
+  padding: 8px;
+  color: #222;
+}
+
+.staff-error {
+  color: #a33;
+  margin: 4px 8px;
+}
+
+.staff-host svg {
+  display: block;
+}
+
+/* Grabación */
+
+.record-panel {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  min-width: 340px;
+  padding: 16px 20px;
+  background: var(--panel);
+  border: 1px solid var(--bad);
+  border-radius: 14px;
+  box-shadow: 0 10px 40px #0008;
+  text-align: center;
+  z-index: 10;
+}
+
+.record-panel p {
+  margin: 0 0 10px;
+}
+
+.record-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.rec-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--bad);
+  animation: blink 1s infinite;
+}
+
+@keyframes blink {
+  50% { opacity: 0.2; }
+}
+
+.record-panel progress {
+  width: 100%;
+}
+
+.tuner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.tuner-note {
+  width: 56px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.tuner-bar {
+  position: relative;
+  flex: 1;
+  height: 10px;
+  background: var(--panel-2);
+  border-radius: 5px;
+}
+
+.tuner-center {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--good);
+}
+
+.tuner-needle {
+  position: absolute;
+  top: -4px;
+  width: 4px;
+  height: 18px;
+  margin-left: -2px;
+  background: var(--accent);
+  border-radius: 2px;
+  transition: left 0.08s linear;
+}
+
+.record-panel .stop {
+  min-width: 120px;
+}
+
+@media (max-width: 900px) {
+  .tarareo-main {
+    grid-template-columns: 1fr;
+  }
+}

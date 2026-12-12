@@ -3,8 +3,9 @@
 Dominio de la página donde cantas o tarareas, se sacan las notas y montas una canción de varias pistas. La idea y
 las decisiones de producto están en [`ideas/tarareo-a-partitura.md`](../ideas/tarareo-a-partitura.md).
 
-> **Estado del código**: modelo de la canción, limpieza y deshacer implementados. Pendientes: la partitura
-> (decisión 16), exponerlo a la web desde `sharedLogic` y los tests.
+> **Estado del código**: modelo de la canción, limpieza y deshacer implementados. El front ya existe
+> (`app/webApp/src/tarareo/`) pero usa una sesión provisional en TS. Pendientes: la partitura (decisión 16),
+> conectar el módulo desde `sharedLogic` y los tests.
 
 ## Principios
 
@@ -173,11 +174,38 @@ activa añadiendo `SnapToKey`.
 `music.notation`: de `Song` a compases con figuras, ligaduras entre compases y Do#/Reb según la tonalidad, y de ahí
 MusicXML. TS solo la pinta. **Pendiente de diseñar.**
 
+## Front y cómo conectar el módulo
+
+El front está en `app/webApp/src/tarareo/` y se sirve en `/game/tarareo.html` (en desarrollo,
+`http://localhost:5173/game/tarareo.html`). Como Cenital, solo habla con una fachada: la interfaz `SongSession`
+(`session/SongSession.ts`), que recibe órdenes y devuelve un `SongView` de datos planos. Hoy la implementa
+`FakeSongSession`, que copia las reglas de `Song` en TS.
+
+```mermaid
+flowchart LR
+    UI[Componentes React] -->|órdenes| P[SongSession<br/>interfaz TS]
+    P -.hoy.-> F[FakeSongSession + naiveScore<br/>provisional]
+    P -.al conectar.-> K[Fachada @JsExport en sharedLogic]
+    K --> H[SongHistory / Song<br/>módulo music]
+    K --> N[music.notation<br/>ScoreView]
+```
+
+Para conectarlo:
+
+1. `sharedLogic` depende de `:music` y exporta con `@JsExport` una fachada con la forma de `SongSession`
+   (como `GameSession`): guarda un `SongHistory` y devuelve vistas planas (`SongView`, `TrackView`, `NoteView`).
+2. `score(trackId)` devuelve el `ScoreView` que calcule `music.notation`: compases, figuras de VexFlow, alteraciones y
+   ligaduras. El contrato está en `SongSession.ts`.
+3. `save()` y crear la sesión desde un texto guardado: el dominio necesita **serializar `Song`** (nuevo requisito).
+4. Cambiar `createSongSession` (`session/index.ts`) y borrar `FakeSongSession.ts` y `naiveScore.ts`.
+
+La fachada traduce `grid` y `snapToKey` del `SongView` a la lista `song.cleanup` (`Quantize`, `SnapToKey`).
+
 ## Preguntas abiertas
 
 - **Partitura** (decisión 16): ¿cómo se reparten en el pentagrama las notas solapadas? ¿Qué figuras se admiten
   (puntillos, tresillos)? ¿Clave de sol o de fa según la altura?
-- **Exponer a la web**: ¿`sharedLogic` exporta `Song` y `SongHistory` tal cual, o una fachada como `GameSession`?
+- **Serializar `Song`** para guardarla en IndexedDB: ¿kotlinx.serialization o un formato propio?
 - **Cambiar el tempo** con notas ya grabadas: hoy las notas se quedan en sus ticks (suenan más rápido o más lento).
   ¿Es lo que se quiere?
 - **Pistas vacías**: ¿se pueden reordenar?
