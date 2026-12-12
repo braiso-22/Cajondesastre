@@ -43,7 +43,7 @@ fun Exec.npm(vararg args: String) {
     }
 }
 
-val npmInstall by tasks.registering(Exec::class) {
+val npmInstall = tasks.register<Exec>("npmInstall") {
     description = "Instala las dependencias npm del workspace (necesita la librería JS de sharedLogic)"
     dependsOn(":app:sharedLogic:jsBrowserDevelopmentLibraryDistribution")
     npm("install", "--no-audit", "--no-fund")
@@ -51,7 +51,7 @@ val npmInstall by tasks.registering(Exec::class) {
     inputs.file(webAppDir.resolve("package.json"))
 }
 
-val buildWebApp by tasks.registering(Exec::class) {
+val buildWebApp = tasks.register<Exec>("buildWebApp") {
     description = "Compila app/webApp con Vite en app/webApp/dist"
     dependsOn(npmInstall)
     npm("run", "build", "-w", "webApp")
