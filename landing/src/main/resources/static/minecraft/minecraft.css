@@ -1,4 +1,4 @@
-/* Vanilla Atlas: papel de mapa, tinta y un verde de bioma como acento. */
+/* Mods de Minecraft: papel de mapa y tinta. Cada mod pone su acento (body.mod-{slug}, al final). */
 :root {
     color-scheme: light dark;
     --paper: #f3ead3;
@@ -158,6 +158,106 @@ a { color: inherit; }
 .principle h2 { margin: 0 0 .75rem; font-size: 1.6rem; }
 .principle p { margin: 0; color: var(--ink-soft); }
 
+/* Tarjetas de texto (sin clip). */
+.points { padding: 2rem 0 4rem; }
+.points h2, .table-section h2 { margin: 0 0 2rem; font-size: 2rem; text-align: center; }
+
+.point-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1.25rem;
+}
+
+.point {
+    padding: 1.5rem;
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    background: var(--paper-deep);
+}
+
+.point h3 { margin: 0 0 .5rem; font-size: 1.2rem; }
+.point p { margin: 0; color: var(--ink-soft); }
+
+.table-section { max-width: 52rem; margin: 0 auto; padding: 2rem 0 4rem; }
+.table-wrap { overflow-x: auto; }
+
+.table-section table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 1rem;
+}
+
+.table-section th, .table-section td {
+    padding: .75rem 1rem;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+}
+
+.table-section th {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: .85rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+}
+
+.table-note { margin: 1.25rem 0 0; color: var(--ink-soft); text-align: center; }
+
+/* Página general: listado de mods. */
+.minecraft-hub .hero { padding-bottom: 1rem; }
+
+.mod-list { padding: 2rem 0 3rem; }
+.mod-list h2 { margin: 0 0 1.5rem; font-size: 2rem; }
+.section-intro { max-width: 40rem; margin: -.75rem 0 1.5rem; color: var(--ink-soft); }
+
+.mod-cards {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 1.5rem;
+}
+
+.mod-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    border: 2px solid var(--line);
+    border-radius: .5rem;
+    overflow: hidden;
+    background: var(--paper-deep);
+    text-decoration: none;
+    transition: border-color .15s, transform .15s;
+}
+
+.mod-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+
+.mod-cover {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    image-rendering: pixelated;
+    border-bottom: 2px solid var(--line);
+}
+
+.mod-cover-empty {
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    background: color-mix(in srgb, var(--accent) 18%, var(--paper-deep));
+    color: var(--accent);
+    font-size: 1.6rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+.mod-card-text { display: flex; flex-direction: column; gap: .35rem; padding: 1.25rem; }
+.mod-card .status { align-self: flex-start; margin: 0; border-color: var(--accent); color: var(--accent); }
+.mod-card strong { font-size: 1.35rem; }
+.mod-card .description { color: var(--ink-soft); }
+
 footer {
     padding-top: 2rem;
     padding-bottom: 2rem;
@@ -165,4 +265,17 @@ footer {
     text-align: center;
     font-size: .9rem;
     color: var(--ink-soft);
+}
+
+/* Acento de cada mod: en su página (body) y en su tarjeta del listado. */
+.mod-mixed-meals { --accent: #a4561c; }
+.mod-dos-vacas { --accent: #a63d62; }
+.mod-potion-arrows { --accent: #7a4a9e; }
+.mod-mod-template { --accent: #3d6a8a; }
+
+@media (prefers-color-scheme: dark) {
+    .mod-mixed-meals { --accent: #e29a5a; }
+    .mod-dos-vacas { --accent: #e98fae; }
+    .mod-potion-arrows { --accent: #c29be3; }
+    .mod-mod-template { --accent: #8db8d8; }
 }

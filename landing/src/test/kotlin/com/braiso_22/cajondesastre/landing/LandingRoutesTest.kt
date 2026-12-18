@@ -51,17 +51,22 @@ class LandingRoutesTest {
         // La cookie gana al navegador; una cookie inválida se ignora
         assertEquals("/es", redirect("/", "en-GB", cookie = "es"))
         assertEquals("/en", redirect("/", "en-GB", cookie = "fr"))
-        assertEquals("/en/vanilla-atlas", redirect("/vanilla-atlas", "en-US,en;q=0.9"))
-        assertEquals("/es/vanilla-atlas", redirect("/vanilla-atlas", "es"))
+        assertEquals("/en/minecraft", redirect("/minecraft", "en-US,en;q=0.9"))
+        assertEquals("/es/minecraft/mixed-meals", redirect("/minecraft/mixed-meals", "es"))
+        // Vanilla Atlas vivía en /vanilla-atlas: los enlaces viejos llevan a su sitio nuevo
+        assertEquals("/es/minecraft/vanilla-atlas", redirect("/vanilla-atlas", "es"))
+        val moved = client.get("/en/vanilla-atlas")
+        assertEquals(HttpStatusCode.MovedPermanently, moved.status)
+        assertEquals("/en/minecraft/vanilla-atlas", moved.headers[HttpHeaders.Location])
         // Un idioma que no existe no es una página
-        assertEquals(HttpStatusCode.NotFound, client.get("/fr/vanilla-atlas").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/fr/minecraft").status)
     }
 
     @Test
     fun translatedPagesLinkToTheirOtherLanguage() = testApplication {
         routing { landingRoutes() }
 
-        for ((page, other) in listOf("/es" to "/en", "/en/vanilla-atlas" to "/es/vanilla-atlas")) {
+        for ((page, other) in listOf("/es" to "/en", "/en/minecraft" to "/es/minecraft", "/en/minecraft/vanilla-atlas" to "/es/minecraft/vanilla-atlas")) {
             val body = client.get(page).bodyAsText()
             // Selector de idioma y versión alternativa para los buscadores
             assertTrue(body.contains("<a href=\"$other\" hreflang="), page)
@@ -70,38 +75,67 @@ class LandingRoutesTest {
         }
         // Los enlaces internos siguen el idioma; los que no se traducen, no
         val en = client.get("/en").bodyAsText()
-        assertTrue(en.contains("href=\"/en/vanilla-atlas\""))
+        assertTrue(en.contains("href=\"/en/minecraft\""))
         assertTrue(en.contains("href=\"/m90\""))
-        assertTrue(client.get("/es/vanilla-atlas").bodyAsText().contains("href=\"/es\" class=\"back\""))
+        assertTrue(client.get("/es/minecraft").bodyAsText().contains("href=\"/es\" class=\"back\""))
+        assertTrue(client.get("/es/minecraft/mixed-meals").bodyAsText().contains("href=\"/es/minecraft\" class=\"back\""))
     }
 
     @Test
-    fun vanillaAtlasLinksToRepoAndServesItsCssAndClips() = testApplication {
+    fun minecraftPageListsModsAndTemplate() = testApplication {
         routing { landingRoutes() }
 
-        assertTrue(client.get("/es/vanilla-atlas").bodyAsText().contains("Cómo funciona"))
-        val response = client.get("/en/vanilla-atlas")
+        assertTrue(client.get("/es/minecraft").bodyAsText().contains("En mi tiempo libre hago mods de Minecraft"))
+        val response = client.get("/en/minecraft")
         assertEquals(HttpStatusCode.OK, response.status)
-        assertTrue(response.contentType()!!.match(ContentType.Text.Html))
         val body = response.bodyAsText()
-        assertTrue(body.contains("Vanilla Atlas"))
-        assertTrue(body.contains("How it works"))
-        assertTrue(body.contains("href=\"$VANILLA_ATLAS_REPO\""))
-        val css = Regex("/static/vanilla-atlas/vanilla-atlas\\.css\\?v=[0-9a-f]+").find(body)?.value
-        assertNotNull(css, "Falta el enlace al CSS")
-        assertEquals(HttpStatusCode.OK, client.get(css).status)
-        // Los clips y sus pósters existen, y los vídeos admiten peticiones Range (Safari)
-        val videos = Regex("/static/vanilla-atlas/videos/[\\w-]+\\.mp4\\?v=[0-9a-f]+").findAll(body).map { it.value }.toList()
-        assertEquals(5, videos.size)
-        videos.forEach { video ->
-            val partial = client.get(video) { header(HttpHeaders.Range, "bytes=0-99") }
-            assertEquals(HttpStatusCode.PartialContent, partial.status, video)
-            assertEquals(100, partial.bodyAsBytes().size, video)
+        assertTrue(body.contains("In my spare time I make Minecraft mods"))
+        // Cada mod y la plantilla enlazan a su detalle en el mismo idioma
+        for (slug in listOf("vanilla-atlas", "mixed-meals", "dos-vacas", "potion-arrows", "mod-template")) {
+            assertTrue(body.contains("href=\"/en/minecraft/$slug\""), slug)
+            assertEquals(HttpStatusCode.OK, client.get("/en/minecraft/$slug").status, slug)
         }
-        Regex("/static/vanilla-atlas/videos/[\\w-]+\\.jpg\\?v=[0-9a-f]+").findAll(body).toList().also { assertEquals(5, it.size) }
+        // Las portadas de las tarjetas existen
+        Regex("/static/minecraft/[\\w-]+/videos/[\\w-]+\\.jpg\\?v=[0-9a-f]+").findAll(body).toList().also { assertEquals(3, it.size) }
             .forEach { assertEquals(HttpStatusCode.OK, client.get(it.value).status, it.value) }
-        // La landing la enlaza en el menú
-        assertTrue(client.get("/en").bodyAsText().contains("href=\"/en/vanilla-atlas\""))
+        // La landing enlaza a la página general, no a cada mod
+        val landing = client.get("/en").bodyAsText()
+        assertTrue(landing.contains("href=\"/en/minecraft\""))
+        assertFalse(landing.contains("href=\"/en/minecraft/vanilla-atlas\""))
+    }
+
+    @Test
+    fun modPagesLinkToRepoAndServeTheirCssAndClips() = testApplication {
+        routing { landingRoutes() }
+
+        assertTrue(client.get("/es/minecraft/vanilla-atlas").bodyAsText().contains("Cómo funciona"))
+        for ((slug, repo, clips) in listOf(
+            Triple("vanilla-atlas", VANILLA_ATLAS_REPO, 5),
+            Triple("mixed-meals", MIXED_MEALS_REPO, 3),
+            Triple("dos-vacas", DOS_VACAS_REPO, 3),
+            Triple("mod-template", MOD_TEMPLATE_REPO, 0),
+            Triple("potion-arrows", null, 0),
+        )) {
+            val response = client.get("/en/minecraft/$slug")
+            assertEquals(HttpStatusCode.OK, response.status, slug)
+            assertTrue(response.contentType()!!.match(ContentType.Text.Html))
+            val body = response.bodyAsText()
+            assertTrue(body.contains("class=\"mod-$slug\""), slug)
+            if (repo != null) assertTrue(body.contains("href=\"$repo\""), slug) else assertFalse(body.contains("github.com/braiso-22"), slug)
+            val css = Regex("/static/minecraft/minecraft\\.css\\?v=[0-9a-f]+").find(body)?.value
+            assertNotNull(css, "Falta el enlace al CSS en $slug")
+            assertEquals(HttpStatusCode.OK, client.get(css).status)
+            // Los clips y sus pósters existen, y los vídeos admiten peticiones Range (Safari)
+            val videos = Regex("/static/minecraft/$slug/videos/[\\w-]+\\.mp4\\?v=[0-9a-f]+").findAll(body).map { it.value }.toList()
+            assertEquals(clips, videos.size, slug)
+            videos.forEach { video ->
+                val partial = client.get(video) { header(HttpHeaders.Range, "bytes=0-99") }
+                assertEquals(HttpStatusCode.PartialContent, partial.status, video)
+                assertEquals(100, partial.bodyAsBytes().size, video)
+            }
+            Regex("/static/minecraft/$slug/videos/[\\w-]+\\.jpg\\?v=[0-9a-f]+").findAll(body).toList().also { assertEquals(clips, it.size, slug) }
+                .forEach { assertEquals(HttpStatusCode.OK, client.get(it.value).status, it.value) }
+        }
     }
 
     @Test

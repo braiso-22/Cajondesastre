@@ -3,6 +3,9 @@
 Las páginas HTML del módulo `landing` (generadas con kotlinx-html) en **español e inglés**.
 
 > **Estado**: implementado (`I18n.kt`, `LandingPage.kt`, `VanillaAtlasPage.kt`, `LandingRoutes.kt`).
+> **Cambio posterior (2026-12-14)**: los mods de Minecraft tienen una página general, `/{lang}/minecraft`, y cada uno
+> su detalle en `/{lang}/minecraft/{slug}` (`MinecraftPage.kt`, `ModPage.kt` y un fichero de textos por mod).
+> `/{lang}/vanilla-atlas` redirige (301) a `/{lang}/minecraft/vanilla-atlas`. Donde abajo pone `/vanilla-atlas`, léase eso.
 > Los `hreflang` usan rutas relativas a la raíz (`/en/vanilla-atlas`): Google pide URLs completas, pero el servidor
 > no conoce su dominio público detrás del proxy. Si importa el SEO, hay que añadir el dominio en configuración. Hoy todas las páginas llevan `lang = "es"` y los textos
 > están escritos en el propio código Kotlin (`LandingPage.kt`, `VanillaAtlasPage.kt`, `M90Page.kt`).

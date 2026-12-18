@@ -78,7 +78,7 @@ private val landingTexts = Translated(
         pages = listOf(
             Page("Cenital", "/game", "El juego: front en React sobre la lógica compartida en Kotlin."),
             Page("Metronoventa", "/m90", "Réplica de metronoventa.com con intro de precinto animada."),
-            Page("Vanilla Atlas", VANILLA_ATLAS_PAGE, "Mod de Minecraft: una carpeta de mapas para la mano izquierda.", translated = true),
+            Page("Mods de Minecraft", MINECRAFT_PAGE, "Los mods que hago en mi tiempo libre: Vanilla Atlas, Mixed Meals y los que vienen.", translated = true),
             Page("API", "/api/hello", "Endpoint de prueba del servidor Ktor."),
         ),
         features = listOf(
@@ -96,7 +96,7 @@ private val landingTexts = Translated(
         pages = listOf(
             Page("Cenital", "/game", "The game: a React front end on top of the shared Kotlin logic."),
             Page("Metronoventa", "/m90", "A replica of metronoventa.com with an animated tape intro (in Spanish)."),
-            Page("Vanilla Atlas", VANILLA_ATLAS_PAGE, "Minecraft mod: a map folder for your off-hand.", translated = true),
+            Page("Minecraft mods", MINECRAFT_PAGE, "The mods I make in my spare time: Vanilla Atlas, Mixed Meals and more to come.", translated = true),
             Page("API", "/api/hello", "Test endpoint of the Ktor server."),
         ),
         features = listOf(
