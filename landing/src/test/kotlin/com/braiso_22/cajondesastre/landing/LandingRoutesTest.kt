@@ -115,6 +115,7 @@ class LandingRoutesTest {
             Triple("dos-vacas", DOS_VACAS_REPO, 3),
             Triple("mod-template", MOD_TEMPLATE_REPO, 0),
             Triple("potion-arrows", POTION_ARROWS_REPO, 0),
+            Triple("talking-parrots", null, 0),
         )) {
             val response = client.get("/en/minecraft/$slug")
             assertEquals(HttpStatusCode.OK, response.status, slug)

@@ -271,11 +271,13 @@ footer {
 .mod-mixed-meals { --accent: #a4561c; }
 .mod-dos-vacas { --accent: #a63d62; }
 .mod-potion-arrows { --accent: #7a4a9e; }
+.mod-talking-parrots { --accent: #1f7a6e; }
 .mod-mod-template { --accent: #3d6a8a; }
 
 @media (prefers-color-scheme: dark) {
     .mod-mixed-meals { --accent: #e29a5a; }
     .mod-dos-vacas { --accent: #e98fae; }
     .mod-potion-arrows { --accent: #c29be3; }
+    .mod-talking-parrots { --accent: #6fcfbf; }
     .mod-mod-template { --accent: #8db8d8; }
 }

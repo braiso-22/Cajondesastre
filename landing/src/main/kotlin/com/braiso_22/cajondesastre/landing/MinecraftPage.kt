@@ -13,7 +13,7 @@ internal const val MINECRAFT_CSS = "minecraft/minecraft.css"
 private const val GITHUB_PROFILE = "https://github.com/braiso-22"
 
 /** Los mods, en el orden del listado. */
-internal val minecraftMods = listOf(vanillaAtlas, mixedMeals, dosVacas, potionArrows)
+internal val minecraftMods = listOf(vanillaAtlas, mixedMeals, dosVacas, potionArrows, talkingParrots)
 
 /** Todo lo que tiene página de detalle: los mods y la plantilla. */
 internal val minecraftPages = minecraftMods + modTemplate
