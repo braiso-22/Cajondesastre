@@ -1,6 +1,6 @@
 # Mod de Minecraft: flechas de pociones en la mesa de flechero
 
-> Estado: idea. Sin diseño ni código todavía.
+> Estado: prueba en marcha en [`braiso-22/potion-arrows`](https://github.com/braiso-22/potion-arrows) (local: `../potion-arrows`): la flecha de dispersión funciona, sin mesa de flechero. Decisiones en `docs/requisitos/flechas.md` de ese repo.
 
 ## Problema
 
