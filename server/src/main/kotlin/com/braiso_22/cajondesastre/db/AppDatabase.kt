@@ -6,32 +6,55 @@ import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 /**
- * Configuración de Azure SQL Database, leída de variables de entorno.
+ * Configuración de la base (SQL Server), leída de variables de entorno.
  *
- * - `DB_SERVER`: host del servidor, p. ej. `cajondesastre-sql.database.windows.net`.
+ * - `DB_SERVER`: host del servidor, p. ej. `cajondesastre-sql.database.windows.net` o `localhost`.
  * - `DB_NAME`: nombre de la base.
- * - `DB_AUTH` (opcional): método de autenticación de Entra ID de mssql-jdbc. Por defecto
- *   `ActiveDirectoryDefault` (en local usa tu `az login`); en la Container App se pone
- *   `ActiveDirectoryManagedIdentity`. No hay usuario/contraseña: el servidor solo acepta Entra ID.
+ * - `DB_USER` y `DB_PASSWORD` (opcionales): si están, se usa usuario y contraseña de SQL Server. Es el modo
+ *   local, contra el contenedor de `compose.yaml`; acepta su certificado autofirmado.
+ * - `DB_AUTH` (opcional, sin `DB_USER`): método de autenticación de Entra ID de mssql-jdbc, para Azure SQL.
+ *   Por defecto `ActiveDirectoryDefault` (usa tu `az login`); en la Container App se pone
+ *   `ActiveDirectoryManagedIdentity`. Azure SQL solo acepta Entra ID: no tiene usuario/contraseña.
  */
 data class DatabaseConfig(
     val server: String,
     val name: String,
-    val authentication: String = "ActiveDirectoryDefault",
+    val credentials: Credentials = Credentials.EntraId(),
 ) {
+    sealed interface Credentials {
+        /** Azure SQL con Entra ID (managed identity o `az login`). */
+        data class EntraId(val authentication: String = "ActiveDirectoryDefault") : Credentials
+
+        /** Usuario y contraseña de SQL Server (contenedor local). */
+        data class SqlPassword(val user: String, val password: String) : Credentials {
+            override fun toString() = "SqlPassword(user=$user, password=***)"
+        }
+    }
+
     val jdbcUrl: String
-        get() = "jdbc:sqlserver://$server:1433;database=$name;encrypt=true;trustServerCertificate=false;" +
-            "hostNameInCertificate=*.database.windows.net;authentication=$authentication;" +
-            // La base se pausa sola (oferta free): reanudarla tarda hasta ~1 min
-            "loginTimeout=90"
+        get() = "jdbc:sqlserver://$server:1433;database=$name;encrypt=true;" + when (val c = credentials) {
+            is Credentials.EntraId ->
+                "trustServerCertificate=false;hostNameInCertificate=*.database.windows.net;" +
+                    "authentication=${c.authentication};" +
+                    // La base se pausa sola (oferta free): reanudarla tarda hasta ~1 min
+                    "loginTimeout=90"
+            // El contenedor local usa un certificado autofirmado
+            is Credentials.SqlPassword -> "trustServerCertificate=true;loginTimeout=15"
+        }
 
     companion object {
         /** `null` si no hay base configurada (tests, desarrollo sin base). */
         fun fromEnv(env: (String) -> String? = System::getenv): DatabaseConfig? {
-            val server = env("DB_SERVER")?.takeIf { it.isNotBlank() } ?: return null
-            val name = env("DB_NAME")?.takeIf { it.isNotBlank() } ?: return null
-            val auth = env("DB_AUTH")?.takeIf { it.isNotBlank() } ?: "ActiveDirectoryDefault"
-            return DatabaseConfig(server, name, auth)
+            fun get(name: String) = env(name)?.takeIf { it.isNotBlank() }
+            val server = get("DB_SERVER") ?: return null
+            val name = get("DB_NAME") ?: return null
+            val user = get("DB_USER")
+            val credentials = if (user != null) {
+                Credentials.SqlPassword(user, get("DB_PASSWORD") ?: error("DB_USER sin DB_PASSWORD"))
+            } else {
+                Credentials.EntraId(get("DB_AUTH") ?: "ActiveDirectoryDefault")
+            }
+            return DatabaseConfig(server, name, credentials)
         }
     }
 }
@@ -42,7 +65,11 @@ class AppDatabase(config: DatabaseConfig) : AutoCloseable {
     private val dataSource = HikariDataSource(HikariConfig().apply {
         jdbcUrl = config.jdbcUrl
         driverClassName = "com.microsoft.sqlserver.jdbc.SQLServerDriver"
-        poolName = "azure-sql"
+        (config.credentials as? DatabaseConfig.Credentials.SqlPassword)?.let {
+            username = it.user
+            password = it.password
+        }
+        poolName = "db"
         maximumPoolSize = 3
         // Sin conexiones abiertas en reposo: una sesión abierta impide que la base se pause
         // y consume la cuota gratuita (100.000 vCore·s al mes).

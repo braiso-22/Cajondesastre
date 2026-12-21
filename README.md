@@ -43,13 +43,34 @@ El servidor usa Azure SQL Database (oferta free, serverless con pausa automátic
 
 - El servidor solo admite autenticación de Entra ID: no hay usuario ni contraseña. En la Container App se usa
   su managed identity (usuario `cajondesastre` en la base, con permisos de lectura, escritura y DDL).
-- En local se usa tu sesión de `az`, que tiene que estar en la suscripción personal
-  (`az account set --subscription "Pruebas azure"`), y tu IP tiene que estar en el firewall del servidor
-  (regla `dev-local`).
+- Para conectarte desde local a la base de Azure (solo para revisar algo de producción) se usa tu sesión de `az`,
+  que tiene que estar en la suscripción personal (`az account set --subscription "Pruebas azure"`), y tu IP tiene
+  que estar en el firewall del servidor (regla `dev-local`).
 - Recursos: servidor `cajondesastre-sql` (France Central; Spain Central no admite la oferta free) en el RG `pruebas`.
 - `GET /api/db/health` hace un `SELECT 1`. Despierta la base si está pausada y gasta cuota gratuita
   (100.000 vCore·s al mes), así que no lo uses como health check periódico. Por lo mismo, el pool no
   mantiene conexiones abiertas en reposo ni conecta al arrancar.
+
+#### Desarrollo local con Docker
+
+En local se usa SQL Server 2025 en Docker (`compose.yaml`), el mismo motor que Azure SQL. No toca producción
+ni gasta cuota.
+
+```shell
+docker compose up -d   # levanta SQL Server y crea la base `cajondesastre`
+```
+
+Después arranca el servidor con la run configuration **server (DB local en Docker)**, o desde la terminal:
+
+```shell
+DB_SERVER=localhost DB_NAME=cajondesastre DB_USER=sa DB_PASSWORD=Cajon_desastre_local1 ./gradlew :server:run
+```
+
+- Con `DB_USER` y `DB_PASSWORD` se usa usuario y contraseña de SQL Server en vez de Entra ID. La contraseña es
+  solo del contenedor local.
+- Los datos se guardan en el volumen `sqlserver-data`. Para empezar de cero: `docker compose down -v`.
+- En Apple Silicon la imagen corre emulada (no hay versión arm64): activa Rosetta en Docker Desktop
+  (*Settings → General → Use Rosetta for x86_64/amd64 emulation*).
 
 ### Running tests
 
