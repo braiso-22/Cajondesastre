@@ -30,6 +30,27 @@ Use the run configurations provided by the run widget in your IDE's toolbar. You
      npm run start
      ```
 
+### Base de datos (Azure SQL + Exposed)
+
+El servidor usa Azure SQL Database (oferta free, serverless con pausa automática) con Exposed
+(`server/src/main/kotlin/.../db/AppDatabase.kt`). Solo se conecta si existen estas variables de entorno:
+
+| Variable | Valor |
+|---|---|
+| `DB_SERVER` | `cajondesastre-sql.database.windows.net` |
+| `DB_NAME` | `cajondesastre` |
+| `DB_AUTH` | Opcional. `ActiveDirectoryDefault` por defecto; en la Container App, `ActiveDirectoryManagedIdentity` |
+
+- El servidor solo admite autenticación de Entra ID: no hay usuario ni contraseña. En la Container App se usa
+  su managed identity (usuario `cajondesastre` en la base, con permisos de lectura, escritura y DDL).
+- En local se usa tu sesión de `az`, que tiene que estar en la suscripción personal
+  (`az account set --subscription "Pruebas azure"`), y tu IP tiene que estar en el firewall del servidor
+  (regla `dev-local`).
+- Recursos: servidor `cajondesastre-sql` (France Central; Spain Central no admite la oferta free) en el RG `pruebas`.
+- `GET /api/db/health` hace un `SELECT 1`. Despierta la base si está pausada y gasta cuota gratuita
+  (100.000 vCore·s al mes), así que no lo uses como health check periódico. Por lo mismo, el pool no
+  mantiene conexiones abiertas en reposo ni conecta al arrancar.
+
 ### Running tests
 
 Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:

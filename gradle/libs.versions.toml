@@ -3,6 +3,10 @@ kotlin = "2.5.0"
 kotlin-wrappers = "2026.11.5"
 ktor = "3.6.2"
 logback = "1.6.8"
+exposed = "1.6.2"
+mssql-jdbc = "13.6.3.jre11"
+azure-identity = "1.19.1"
+hikari = "7.1.0"
 
 [libraries]
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
@@ -12,6 +16,11 @@ ktor-serverNetty = { module = "io.ktor:ktor-server-netty-jvm", version.ref = "kt
 ktor-serverHtmlBuilder = { module = "io.ktor:ktor-server-html-builder-jvm", version.ref = "ktor" }
 ktor-serverPartialContent = { module = "io.ktor:ktor-server-partial-content-jvm", version.ref = "ktor" }
 ktor-serverTestHost = { module = "io.ktor:ktor-server-test-host-jvm", version.ref = "ktor" }
+exposed-core = { module = "org.jetbrains.exposed:exposed-core", version.ref = "exposed" }
+exposed-jdbc = { module = "org.jetbrains.exposed:exposed-jdbc", version.ref = "exposed" }
+mssql-jdbc = { module = "com.microsoft.sqlserver:mssql-jdbc", version.ref = "mssql-jdbc" }
+azure-identity = { module = "com.azure:azure-identity", version.ref = "azure-identity" }
+hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
 kotlin-testJunit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 wrappers-browser = { module = "org.jetbrains.kotlin-wrappers:kotlin-browser", version.ref = "kotlin-wrappers" }
 
