@@ -1,6 +1,7 @@
 name: Uso gratuito de Azure
 
-# Cada día calcula cuánto lleva consumido la Container App del mes en curso frente a la
+# Cada día calcula cuánto llevan consumido este mes todas las Container Apps de la suscripción
+# (cajondesastre, flights…) frente a la
 # cuota gratuita mensual de Azure Container Apps (180.000 vCPU·s y 360.000 GiB·s por
 # suscripción) y abre un issue si pasa del umbral. Los presupuestos de Azure no sirven
 # para esto: miden coste y el coste es 0 € hasta agotar el 100 % de lo gratuito.
@@ -20,8 +21,6 @@ permissions:
   issues: write
 
 env:
-  CONTAINERAPP_NAME: cajondesastre
-  CONTAINERAPP_RG: pruebas
   FREE_VCPU_SECONDS: "180000"
   FREE_GIB_SECONDS: "360000"
   THRESHOLD: ${{ inputs.threshold || '70' }}
@@ -41,35 +40,42 @@ jobs:
       - name: Calcular el uso del mes
         id: usage
         run: |
-          APP=$(az containerapp show -n "$CONTAINERAPP_NAME" -g "$CONTAINERAPP_RG" -o json)
-          echo "$APP" > app.json
+          # La cuota gratuita es por suscripción: se suman todas las Container Apps (cajondesastre, flights…)
+          az containerapp list -o json > apps.json
           START=$(date -u +%Y-%m-01T00:00:00Z)
           END=$(date -u +%Y-%m-%dT%H:%M:00Z)
-          # Media de réplicas cada 5 minutos: réplica·s = media × 300
-          az monitor metrics list --resource "$(jq -r .id app.json)" \
-            --metric Replicas --aggregation Average --interval PT5M \
-            --start-time "$START" --end-time "$END" -o json > metrics.json
+          mkdir -p metrics
+          for id in $(jq -r '.[].id' apps.json); do
+            # Media de réplicas cada 5 minutos: réplica·s = media × 300
+            az monitor metrics list --resource "$id" \
+              --metric Replicas --aggregation Average --interval PT5M \
+              --start-time "$START" --end-time "$END" -o json > "metrics/$(basename "$id").json"
+          done
 
           python3 - <<'EOF'
           import json, os
-          app = json.load(open("app.json"))
-          res = app["properties"]["template"]["containers"][0]["resources"]
-          cpu = float(res["cpu"])
-          mem = float(res["memory"].rstrip("Gi"))
-          series = json.load(open("metrics.json"))["value"][0]["timeseries"]
-          points = series[0]["data"] if series else []
-          replica_s = sum((p.get("average") or 0) * 300 for p in points)
-          # Cuenta todo como tiempo activo (tarifa activa): estimación por arriba
-          vcpu_s, gib_s = replica_s * cpu, replica_s * mem
-          pct_cpu = 100 * vcpu_s / float(os.environ["FREE_VCPU_SECONDS"])
-          pct_mem = 100 * gib_s / float(os.environ["FREE_GIB_SECONDS"])
+          rows, total_cpu, total_mem = [], 0.0, 0.0
+          for app in json.load(open("apps.json")):
+              res = app["properties"]["template"]["containers"][0]["resources"]
+              cpu = float(res["cpu"])
+              mem = float(res["memory"].rstrip("Gi"))
+              series = json.load(open(f"metrics/{app['name']}.json"))["value"][0]["timeseries"]
+              points = series[0]["data"] if series else []
+              replica_s = sum((p.get("average") or 0) * 300 for p in points)
+              # Cuenta todo como tiempo activo (tarifa activa): estimación por arriba
+              vcpu_s, gib_s = replica_s * cpu, replica_s * mem
+              total_cpu += vcpu_s
+              total_mem += gib_s
+              rows.append(f"| {app['name']} | {cpu:g} vCPU · {mem:g} GiB | {replica_s / 3600:.1f} h | {vcpu_s:,.0f} | {gib_s:,.0f} |")
+          free_cpu, free_mem = float(os.environ["FREE_VCPU_SECONDS"]), float(os.environ["FREE_GIB_SECONDS"])
+          pct_cpu, pct_mem = 100 * total_cpu / free_cpu, 100 * total_mem / free_mem
           pct = max(pct_cpu, pct_mem)
           summary = (
               f"| | Usado | Gratis al mes | % |\n|---|---|---|---|\n"
-              f"| vCPU·s | {vcpu_s:,.0f} | {int(os.environ['FREE_VCPU_SECONDS']):,} | {pct_cpu:.1f} % |\n"
-              f"| GiB·s | {gib_s:,.0f} | {int(os.environ['FREE_GIB_SECONDS']):,} | {pct_mem:.1f} % |\n\n"
-              f"Horas con réplica activa: {replica_s / 3600:.1f} h "
-              f"(app con {cpu:g} vCPU y {mem:g} GiB).\n"
+              f"| vCPU·s | {total_cpu:,.0f} | {int(free_cpu):,} | {pct_cpu:.1f} % |\n"
+              f"| GiB·s | {total_mem:,.0f} | {int(free_mem):,} | {pct_mem:.1f} % |\n\n"
+              f"Por app:\n\n| App | Tamaño | Réplica activa | vCPU·s | GiB·s |\n|---|---|---|---|---|\n"
+              + "\n".join(rows) + "\n"
           )
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
               f.write(f"## Uso gratuito de Azure este mes: {pct:.1f} %\n\n{summary}")
@@ -94,7 +100,7 @@ jobs:
             echo "Ya existe el issue \"$TITLE\""; exit 0
           fi
           {
-            echo "La Container App \`$CONTAINERAPP_NAME\` lleva el **$PCT %** de la cuota gratuita mensual de Azure Container Apps."
+            echo "Las Container Apps de la suscripción llevan el **$PCT %** de la cuota gratuita mensual de Azure Container Apps."
             echo
             cat summary.md
             echo
