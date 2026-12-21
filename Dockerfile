@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---------- Etapa 1: compilar el fat JAR del servidor Ktor (incluye el front de /game) ----------
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
 
 # Node para compilar app/webApp con Vite (Vite 7 pide Node >= 20.19; el de apt es más antiguo)
@@ -27,7 +27,7 @@ RUN --mount=type=cache,target=/root/.gradle \
     ./gradlew :server:buildFatJar --no-daemon --no-configuration-cache
 
 # ---------- Etapa 2: imagen de ejecución mínima ----------
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 
 RUN addgroup -S ktor && adduser -S ktor -G ktor

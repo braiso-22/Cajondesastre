@@ -9,7 +9,7 @@ import io.ktor.server.routing.*
 /**
  * Rutas web (HTML) servidas con kotlinx-html.
  * Se montan en la raíz: la landing vive en "/es" y "/en" ("/" redirige a uno de los dos),
- * los mods de Minecraft en "/es/minecraft" y cada uno en "/es/minecraft/{slug}", y la página de prueba
+ * los mods de Minecraft en "/es/minecraft" y cada uno en "/es/minecraft/{slug}", la de Flights en "/es/flights", y la página de prueba
  * que replica metronoventa.com/es en "/m90". El CSS y el JS viven en
  * `resources/static` y se sirven en "/static", con peticiones Range (`PartialContent`):
  * Safari las usa para reproducir los vídeos.
@@ -20,7 +20,7 @@ fun Route.landingRoutes() {
         route(lang.path(LANDING_PAGE)) {
             get { call.respondTranslated(lang) { landingPage(lang) } }
             get(MINECRAFT_PAGE) { call.respondTranslated(lang) { minecraftPage(lang) } }
-            minecraftPages.forEach { mod ->
+            (minecraftPages + flights).forEach { mod ->
                 get(mod.page) { call.respondTranslated(lang) { modPage(lang, mod) } }
             }
             // Vanilla Atlas vivía antes en /{lang}/vanilla-atlas
@@ -29,7 +29,7 @@ fun Route.landingRoutes() {
     }
     get("/") { call.redirectToLang(LANDING_PAGE) }
     get(MINECRAFT_PAGE) { call.redirectToLang(MINECRAFT_PAGE) }
-    minecraftPages.forEach { mod -> get(mod.page) { call.redirectToLang(mod.page) } }
+    (minecraftPages + flights).forEach { mod -> get(mod.page) { call.redirectToLang(mod.page) } }
     get(OLD_VANILLA_ATLAS_PAGE) { call.redirectToLang(vanillaAtlas.page) }
     // Solo en español: es una réplica de metronoventa.com/es
     get("/m90") {

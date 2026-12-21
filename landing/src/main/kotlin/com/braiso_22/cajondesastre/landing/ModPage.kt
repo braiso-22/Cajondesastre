@@ -3,7 +3,8 @@ package com.braiso_22.cajondesastre.landing
 import kotlinx.html.*
 
 /**
- * Página de detalle de un mod de Minecraft (o de la plantilla): `/{lang}/minecraft/[Mod.slug]`.
+ * Página de detalle de un mod de Minecraft (o de la plantilla): `/{lang}/minecraft/[Mod.slug]`. La usa también
+ * Flights, que cuelga de la raíz ([Mod.parent] vacío) y enlaza a su app en vez de a su código ([Mod.app]).
  * Todas comparten estructura y estilo (`static/minecraft/minecraft.css`); cada una solo
  * cambia sus textos, sus secciones y el color de acento (`body.mod-[Mod.slug]` en el CSS).
  * Los clips de cada mod viven en `static/minecraft/[Mod.slug]/videos/`, cada uno con un
@@ -14,9 +15,13 @@ internal class Mod(
     val slug: String,
     val repo: String?,
     val texts: Translated<ModTexts>,
+    /** Dónde cuelga la página: los mods en `/minecraft`; [LANDING_PAGE] para colgar de la raíz. */
+    val parent: String = MINECRAFT_PAGE,
+    /** URL de la app en marcha, si la hay: la página enseña un botón para abrirla. */
+    val app: String? = null,
 ) {
     /** Ruta dentro de cada idioma: `/minecraft/vanilla-atlas`. */
-    val page get() = "$MINECRAFT_PAGE/$slug"
+    val page get() = "$parent/$slug"
 
     fun clipPath(clip: Clip, extension: String) = "minecraft/$slug/videos/${clip.name}.$extension"
 }
@@ -63,11 +68,17 @@ internal sealed interface ModSection {
 }
 
 private val modPageTexts = Translated(
-    es = ModPageTexts(back = "← Mods de Minecraft", viewCode = "Ver el código en GitHub"),
-    en = ModPageTexts(back = "← Minecraft mods", viewCode = "View the code on GitHub"),
+    es = ModPageTexts(
+        back = "← Mods de Minecraft", home = "← Cajón de sastre", viewCode = "Ver el código en GitHub",
+        openApp = "Abrir la app",
+    ),
+    en = ModPageTexts(
+        back = "← Minecraft mods", home = "← Cajón de sastre", viewCode = "View the code on GitHub",
+        openApp = "Open the app",
+    ),
 )
 
-private class ModPageTexts(val back: String, val viewCode: String)
+private class ModPageTexts(val back: String, val home: String, val viewCode: String, val openApp: String)
 
 internal fun HTML.modPage(lang: Lang, mod: Mod) {
     val t = mod.texts[lang]
@@ -83,7 +94,11 @@ internal fun HTML.modPage(lang: Lang, mod: Mod) {
     }
     body("mod-${mod.slug}") {
         header("topbar") {
-            a(href = lang.path(MINECRAFT_PAGE), classes = "back") { +common.back }
+            if (mod.parent == MINECRAFT_PAGE) {
+                a(href = lang.path(MINECRAFT_PAGE), classes = "back") { +common.back }
+            } else {
+                a(href = lang.path(mod.parent), classes = "back") { +common.home }
+            }
             div("topbar-end") {
                 langSwitch(lang, mod.page)
                 mod.repo?.let { a(href = it, classes = "repo-link") { +"GitHub" } }
@@ -95,6 +110,7 @@ internal fun HTML.modPage(lang: Lang, mod: Mod) {
                 h1 { +t.name }
                 p("tagline") { +t.tagline }
                 mod.repo?.let { a(href = it, classes = "button") { +common.viewCode } }
+                mod.app?.let { a(href = it, classes = "button") { +common.openApp } }
                 t.heroClip?.let { clip(mod, it, "hero-shot") }
             }
             t.sections.forEach { section -> modSection(mod, section) }

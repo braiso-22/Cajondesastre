@@ -12,3 +12,7 @@ dependencies {
     testImplementation(libs.ktor.serverTestHost)
     testImplementation(libs.kotlin.testJunit)
 }
+
+kotlin {
+    jvmToolchain(25)
+}

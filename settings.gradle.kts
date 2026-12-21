@@ -14,6 +14,11 @@ pluginManagement {
     }
 }
 
+plugins {
+    // Descarga el JDK del toolchain (25) si no está instalado. El catálogo no está disponible aquí: versión literal.
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
 dependencyResolutionManagement {
     repositories {
         google {

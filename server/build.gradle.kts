@@ -74,3 +74,7 @@ val buildWebApp = tasks.register<Exec>("buildWebApp") {
 tasks.processResources {
     from(buildWebApp) { into("webapp") }
 }
+
+kotlin {
+    jvmToolchain(25)
+}

@@ -53,6 +53,7 @@ class LandingRoutesTest {
         assertEquals("/en", redirect("/", "en-GB", cookie = "fr"))
         assertEquals("/en/minecraft", redirect("/minecraft", "en-US,en;q=0.9"))
         assertEquals("/es/minecraft/mixed-meals", redirect("/minecraft/mixed-meals", "es"))
+        assertEquals("/es/flights", redirect("/flights", "es"))
         // Vanilla Atlas vivía en /vanilla-atlas: los enlaces viejos llevan a su sitio nuevo
         assertEquals("/es/minecraft/vanilla-atlas", redirect("/vanilla-atlas", "es"))
         val moved = client.get("/en/vanilla-atlas")
@@ -137,6 +138,23 @@ class LandingRoutesTest {
             Regex("/static/minecraft/$slug/videos/[\\w-]+\\.jpg\\?v=[0-9a-f]+").findAll(body).toList().also { assertEquals(clips, it.size, slug) }
                 .forEach { assertEquals(HttpStatusCode.OK, client.get(it.value).status, it.value) }
         }
+    }
+
+    @Test
+    fun flightsPageExplainsTheProjectWithoutLinkingToItsCode() = testApplication {
+        routing { landingRoutes() }
+
+        for ((lang, text) in listOf("es" to "Un contexto, un estilo", "en" to "One context, one style")) {
+            val body = client.get("/$lang/flights").also { assertEquals(HttpStatusCode.OK, it.status, lang) }.bodyAsText()
+            assertTrue(body.contains(text), lang)
+            assertTrue(body.contains("mod-flights"), lang)
+            // Código privado: ni enlace al repo ni botón de GitHub
+            assertFalse(body.contains("github.com/braiso-22/Flights", ignoreCase = true), lang)
+            assertFalse(body.contains("repo-link"), lang)
+            // Vuelve a la landing, no a los mods
+            assertTrue(body.contains("href=\"/$lang\""), lang)
+        }
+        assertTrue(client.get("/es").bodyAsText().contains("href=\"/es/flights\""))
     }
 
     @Test

@@ -3,6 +3,7 @@ plugins {
 }
 
 kotlin {
+    jvmToolchain(25)
     jvm()
     js {
         browser()

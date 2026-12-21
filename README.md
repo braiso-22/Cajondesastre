@@ -16,6 +16,8 @@ This is a Kotlin Multiplatform project targeting Web, Server.
 
 * [/landing](./landing/src/main/kotlin) serves the landing page at `/`, rendered on the server with kotlinx-html.
 
+All JVM modules use a **JDK 25** toolchain (Gradle downloads it if it is missing).
+
 ### Running the apps
 
 Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
@@ -71,6 +73,12 @@ DB_SERVER=localhost DB_NAME=cajondesastre DB_USER=sa DB_PASSWORD=Cajon_desastre_
 - Los datos se guardan en el volumen `sqlserver-data`. Para empezar de cero: `docker compose down -v`.
 - En Apple Silicon la imagen corre emulada (no hay versión arm64): activa Rosetta en Docker Desktop
   (*Settings → General → Use Rosetta for x86_64/amd64 emulation*).
+
+### Flights
+
+La página `/es/flights` (y `/en/flights`) explica Flights, un proyecto de modelado de dominio cuyo código es
+privado y vive en otro repo. La app se despliega aparte, como otra Container App del mismo entorno. El botón «Abrir
+la app» sale solo si la Container App `cajondesastre` tiene la variable `FLIGHTS_URL` con su dirección.
 
 ### Running tests
 
