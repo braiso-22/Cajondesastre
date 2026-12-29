@@ -29,3 +29,4 @@ Quería montar uno llamado PAPO: Partido Anti Partitocracia Obsoleta. Hablando c
 ## Relacionado
 
 - [Dejar de tener el dinero parado](dejar-de-tener-el-dinero-parado.md)
+- [PAPO: un partido que se disuelve al cumplir su misión](papo-un-partido-que-se-disuelve-al-cumplir-su-mision.md)
