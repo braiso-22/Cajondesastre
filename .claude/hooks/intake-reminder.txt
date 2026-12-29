@@ -1,0 +1,1 @@
+Si este mensaje contiene una reflexión personal del usuario (filosófica, esotérica, espiritual o sobre su forma de pensar), usa la skill `intake` antes de responder. Si es programación, una tarea o una pregunta de datos, ignora este aviso y no lo menciones.
